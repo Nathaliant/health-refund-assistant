@@ -12,7 +12,10 @@ detalhes de cada commit.
   pedidos para enviar arquivos/JSON iniciam a importação corretamente. Após a
   importação da exportação, a conversa avança imediatamente para o envio da
   nota; expressões como “nota fiscal” não são mais interpretadas como o número
-  da nota e não localizam registros arbitrários.
+  da nota e não localizam registros arbitrários. Nova intenção
+  `atualizar_exportacao` (prompt `agente_conversacional/v1.2`) permite enviar
+  exportações do plano a qualquer momento; as exportações são combinadas e,
+  para o mesmo pedido, prevalece o registro da importação mais recente.
 
 - **0.4.7**: correção de caminhos do pacote Chrome. O ZIP agora preserva os
   diretórios declarados no Manifest V3, valida service worker, popup e content

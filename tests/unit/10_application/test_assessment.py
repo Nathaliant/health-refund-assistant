@@ -196,6 +196,43 @@ class AssessmentTests(unittest.TestCase):
         identical = avaliar_documento(self.document, [earlier, earlier], self.mapping, date(2026, 3, 20))
         self.assertEqual(len(identical["candidatos"]), 1)
 
+    def test_newer_export_version_supersedes_older_without_conflict(self):
+        claim = {
+            "numeroSinistro": "SIN-SINT-001",
+            "prestador": self.document["prestador"],
+            "beneficiario": "Beneficiário Sintético",
+            "status": "Em Análise",
+            "valorSolicitadoNum": 450.0,
+            "dataRealizacao": self.document["data_atendimento"],
+            "dataSolicitacao": "05/03/2026",
+            "procedimento": self.document["descricao_servico"],
+        }
+        earlier = {
+            **self.export,
+            "reembolsos": [claim],
+            "_importado_em": "2026-03-10",
+        }
+        paid = {
+            **claim, "status": "Reembolsado Integral",
+            "valorFinalReembolsadoNum": 450.0, "dataPagamento": "12/03/2026",
+        }
+        later = {
+            **self.export,
+            "reembolsos": [paid],
+            "importado_em": "2026-03-15T10:00:00-03:00",
+        }
+        for exports in ([earlier, later], [later, earlier]):
+            with self.subTest(ordem=[list(e)[-1] for e in exports]):
+                result = avaliar_documento(
+                    self.document, exports, self.mapping, date(2026, 3, 20)
+                )
+                self.assertEqual(len(result["candidatos"]), 1)
+                self.assertEqual(
+                    result["candidatos"][0]["financial_status"],
+                    "reembolsado_integral",
+                )
+                self.assertEqual(result["ids_com_registros_conflitantes"], [])
+
     def test_confirmed_d2_and_365_rules_are_opt_in(self):
         with tempfile.TemporaryDirectory() as directory:
             config_path = Path(directory) / "prazos_reembolso.json"
