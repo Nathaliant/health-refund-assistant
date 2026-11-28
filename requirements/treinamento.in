@@ -4,3 +4,4 @@ pytesseract==0.3.13
 pillow
 pandas
 huggingface-hub
+playwright>=1.55,<2

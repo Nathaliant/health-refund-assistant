@@ -38,9 +38,9 @@ PDF real
 1. Abra o Codespace criado a partir do branch.
 2. Aguarde `postCreateCommand` instalar `.venv-treinamento`, preparar llama.cpp,
    baixar o modelo SmolVLM Hugging Face e configurar o Label Studio.
-3. Execute OCR e construa o dataset privado em `data/treinamento/dataset/`.
+3. Execute OCR e construa o dataset privado v2 em `data/treinamento/dataset_v2/`.
 4. Rode a interface do Label Studio e revise cada caixa visualmente.
-5. Execute `make check-dataset`.
+5. Execute `make check-dataset-v2`.
 
 ### Comandos mínimos
 
@@ -81,15 +81,16 @@ Em cada tarefa:
 Quando todas as tarefas tiverem sido revisadas:
 
 ```bash
-make build-dataset
-make check-dataset
+make review-labels-v2
+make build-dataset-v2
+make check-dataset-v2
 ```
 
 O build cria separações por documento em:
 
-- `data/treinamento/dataset/train.jsonl`
-- `data/treinamento/dataset/valid.jsonl`
-- `data/treinamento/dataset/test.jsonl`
+- `data/treinamento/dataset_v2/train.jsonl`
+- `data/treinamento/dataset_v2/valid.jsonl`
+- `data/treinamento/dataset_v2/test.jsonl`
 
 ## 2. Revisar antes de publicar
 
@@ -153,14 +154,19 @@ Quando quiser melhorar o modelo:
 2. Execute `make ingest`.
 3. Abra o Label Studio com `make label-studio`.
 4. Rotule os novos documentos e revise visualmente todos os rótulos.
-5. Execute `make build-dataset`.
-6. Execute `make check-dataset`.
-7. Treine novamente com `make train-mac` ou pelo workflow GitHub.
-8. Execute `make evaluate-adapter`.
-9. Execute `make approve-adapter`.
-10. Se o relatório aprovar, marque manualmente o estado aprovado.
-11. Execute `make convert`.
-12. Reinicie o Codespace. O assistente ativa o GGUF aprovado automaticamente.
+5. Execute `make review-labels-v2`; o Playwright coleta as tarefas autenticadas
+   e a IA visual local confere o tipo e a transcrição de cada região. No
+   Codespaces/headless, informe `LABEL_STUDIO_API_TOKEN` antes do comando.
+6. Corrija as divergências no Label Studio e repita até o relatório ficar
+   aprovado. O fingerprint bloqueia revisão desatualizada.
+7. Execute `make build-dataset-v2`.
+8. Execute `make check-dataset-v2`.
+9. Treine novamente com `make train-mac` ou pelo workflow GitHub.
+10. Execute `make evaluate-adapter`.
+11. Execute `make approve-adapter`.
+12. Se o relatório aprovar, marque manualmente o estado aprovado.
+13. Execute `make convert`.
+14. Reinicie o Codespace. O assistente ativa o GGUF aprovado automaticamente.
 
 ### Aprovar o adaptador
 
