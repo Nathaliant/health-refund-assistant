@@ -160,6 +160,11 @@ detalhes de cada commit.
 
 ### Alterado
 
+- O setup dos ambientes virtuais agora garante `pip` com `ensurepip`, aceita
+  `PYTHON` como interpretador configurável e recupera venvs existentes sem
+  `pip`, tanto no Makefile quanto no fluxo de criação do Codespaces. O treino
+  seleciona MLX no macOS e PyTorch no Linux/Codespaces.
+
 - O iniciador do Label Studio aceita telemetria apenas após opt-in; sem a
   configuração explícita, Sentry e analytics ficam desativados por padrão.
 

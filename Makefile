@@ -17,6 +17,14 @@
 PYTHON_APP=.venv/bin/python
 PYTHON_TRAIN=.venv-treinamento/bin/python
 PYTHON_CONVERT=.venv-conversao/bin/python
+PYTHON ?= python3
+UNAME_S := $(shell uname -s)
+
+ifeq ($(UNAME_S),Darwin)
+TRAINING_INSTALL=-e ".[training]"
+else
+TRAINING_INSTALL=-e . -r requirements/treinamento-ci.txt
+endif
 
 help:
 	@printf "Comandos disponíveis:\n"
@@ -53,23 +61,27 @@ help:
 setup: setup-app setup-training setup-conversion setup-label
 
 setup-app:
-	python3 -m venv .venv
+	$(PYTHON) -m venv .venv
+	$(PYTHON_APP) -m ensurepip --upgrade
 	$(PYTHON_APP) -m pip install -e .
 
 setup-training:
-	python3 -m venv .venv-treinamento
-	$(PYTHON_TRAIN) -m pip install -e ".[training]"
+	$(PYTHON) -m venv .venv-treinamento
+	$(PYTHON_TRAIN) -m ensurepip --upgrade
+	$(PYTHON_TRAIN) -m pip install $(TRAINING_INSTALL)
 
 setup-conversion:
-	python3 -m venv .venv-conversao
+	$(PYTHON) -m venv .venv-conversao
+	$(PYTHON_CONVERT) -m ensurepip --upgrade
 	$(PYTHON_CONVERT) -m pip install -r requirements/conversao.txt
 
 setup-label:
-	python3 -m venv .venv-label-studio
+	$(PYTHON) -m venv .venv-label-studio
+	$(CURDIR)/.venv-label-studio/bin/python -m ensurepip --upgrade
 	$(CURDIR)/.venv-label-studio/bin/python -m pip install -r requirements/label-studio.txt
 
 setup-codespace:
-	PYTHONPATH=src python -m toolbox setup_codespace
+	PYTHONPATH=src $(PYTHON) -m toolbox setup_codespace
 
 download-vlm:
 	.venv-conversao/bin/python -c "from huggingface_hub import snapshot_download; snapshot_download(repo_id='HuggingFaceTB/SmolVLM-256M-Instruct', local_dir='models/smolvlm-hf', local_dir_use_symlinks=False, allow_patterns=['*.json','*.txt','*.jinja','*.model','*.safetensors','*.index.json'])"
