@@ -36,9 +36,11 @@ def executar(comando: list[str], *, verificar: bool = True) -> subprocess.Comple
 
 def criar_ambiente(nome: str, requirements: str | None = None, app_editavel: bool = False) -> int:
     ambiente = ROOT / nome
-    if not ambiente.is_dir():
-        executar([sys.executable, "-m", "venv", str(ambiente)])
     python = ambiente / "bin" / "python"
+    if not python.is_file():
+        executar([sys.executable, "-m", "venv", str(ambiente)])
+    if executar([str(python), "-m", "pip", "--version"], verificar=False).returncode != 0:
+        executar([str(python), "-m", "ensurepip", "--upgrade"])
     if app_editavel:
         executar([str(python), "-m", "pip", "install", "-e", str(ROOT)])
     if requirements:
@@ -52,7 +54,17 @@ def setup_app() -> int:
 
 
 def setup_training() -> int:
-    return criar_ambiente(".venv-treinamento", "requirements/treinamento.txt")
+    if sys.platform == "darwin":
+        return criar_ambiente(
+            ".venv-treinamento",
+            "requirements/treinamento.txt",
+            app_editavel=True,
+        )
+    return criar_ambiente(
+        ".venv-treinamento",
+        "requirements/treinamento-ci.txt",
+        app_editavel=True,
+    )
 
 
 def setup_conversion() -> int:

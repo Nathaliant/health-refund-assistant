@@ -21,6 +21,80 @@ from toolbox.test_tracker import main
 
 
 class ToolboxTrackerTests(unittest.TestCase):
+    def test_dependencias_mlx_sao_exclusivas_do_macos(self):
+        pyproject = (Path(__file__).resolve().parents[3] / "pyproject.toml").read_text(
+            encoding="utf-8"
+        )
+
+        self.assertIn(
+            '"mlx-vlm[train]==0.8.1; sys_platform == \'darwin\'"',
+            pyproject,
+        )
+
+    def test_criar_ambiente_instala_pip_quando_ausente(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            ambiente = root / ".venv-teste"
+            python = ambiente / "bin" / "python"
+            python.parent.mkdir(parents=True)
+            python.touch()
+            pip_ausente = subprocess.CompletedProcess(
+                [str(python), "-m", "pip", "--version"],
+                1,
+                stdout="",
+                stderr="No module named pip",
+            )
+            sucesso = subprocess.CompletedProcess([], 0, stdout="", stderr="")
+            with (
+                patch("toolbox.operacoes.ROOT", root),
+                patch(
+                    "toolbox.operacoes.executar",
+                    side_effect=[pip_ausente, sucesso, sucesso],
+                ) as executar,
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                from toolbox.operacoes import criar_ambiente
+                self.assertEqual(
+                    criar_ambiente(".venv-teste", "requirements/teste.txt"),
+                    0,
+                )
+            self.assertEqual(
+                [call.args[0] for call in executar.call_args_list],
+                [
+                    [str(python), "-m", "pip", "--version"],
+                    [str(python), "-m", "ensurepip", "--upgrade"],
+                    [
+                        str(python),
+                        "-m",
+                        "pip",
+                        "install",
+                        "-r",
+                        str(root / "requirements/teste.txt"),
+                    ],
+                ],
+            )
+
+    def test_setup_training_escolhe_dependencias_da_plataforma(self):
+        with patch("toolbox.operacoes.criar_ambiente", return_value=0) as criar:
+            from toolbox.operacoes import setup_training
+
+            with patch("toolbox.operacoes.sys.platform", "darwin"):
+                self.assertEqual(setup_training(), 0)
+            criar.assert_called_once_with(
+                ".venv-treinamento",
+                "requirements/treinamento.txt",
+                app_editavel=True,
+            )
+
+            criar.reset_mock()
+            with patch("toolbox.operacoes.sys.platform", "linux"):
+                self.assertEqual(setup_training(), 0)
+            criar.assert_called_once_with(
+                ".venv-treinamento",
+                "requirements/treinamento-ci.txt",
+                app_editavel=True,
+            )
+
     def test_build_extension_creates_chrome_zip_and_sha256(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
