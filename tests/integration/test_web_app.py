@@ -49,6 +49,87 @@ class WebAppTests(unittest.TestCase):
             self.assertFalse(app.exception)
             self.assertFalse(uploader.called)
 
+    def test_export_upload_remains_pending_without_duplicate_import(self):
+        uploaded = SimpleNamespace(
+            name="exportacao.json",
+            getvalue=lambda: b'{"periodo":{"de":"01/01/2026","ate":"31/01/2026"},"reembolsos":[]}',
+        )
+        with TemporaryDirectory() as directory:
+            imported_path = Path(directory) / "exportacao.json"
+            imported_path.write_text("{}", encoding="utf-8")
+            waiting_for_export = {
+                "messages": [],
+                "evidence": None,
+                "agent": {
+                    "task": "atualizar_exportacao",
+                    "status": "aguardando_exportacao",
+                    "missing": ["exportacao_do_plano"],
+                },
+            }
+            waiting_for_document = {
+                "messages": [{
+                    "role": "assistant",
+                    "content": "Recebi a exportação. Agora envie o documento.",
+                }],
+                "evidence": None,
+                "agent": {
+                    "task": "atualizar_exportacao",
+                    "status": "aguardando_documento",
+                    "missing": ["documento"],
+                },
+            }
+            with (
+                patch.object(
+                    web_app,
+                    "conversation_path_for_user",
+                    return_value=Path(directory) / "conversa.json",
+                ),
+                patch.object(
+                    web_app,
+                    "load_conversation",
+                    side_effect=[
+                        waiting_for_export,
+                        waiting_for_document,
+                    ],
+                ),
+                patch.object(
+                    web_app.st,
+                    "file_uploader",
+                    side_effect=lambda _label, **kwargs: (
+                        uploaded
+                        if kwargs.get("key", "").startswith("export_upload_")
+                        else None
+                    ),
+                ),
+                patch.object(
+                    web_app,
+                    "import_plan_export",
+                    return_value=imported_path,
+                ) as importer,
+                patch.object(
+                    web_app,
+                    "available_plan_exports",
+                    return_value=[imported_path],
+                ),
+            ):
+                app = AppTest.from_file(
+                    str(Path(__file__).resolve().parents[2] / "app.py"),
+                )
+                app.run()
+                app.run()
+
+            self.assertFalse(app.exception)
+            importer.assert_called_once()
+            self.assertEqual(
+                app.session_state["pending_export_paths"],
+                [str(imported_path)],
+            )
+            self.assertEqual(
+                app.session_state["pending_export_name"],
+                "exportacao.json",
+            )
+            self.assertEqual(app.session_state["upload_version"], 1)
+
     def test_prompt_selector_discovers_versions_in_numerical_order(self):
         extraction_versions = web_app.prompt_versions(
             web_app.PROMPTS_DIR / "vlm_extractor"

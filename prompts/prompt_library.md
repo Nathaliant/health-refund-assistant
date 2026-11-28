@@ -13,6 +13,10 @@ prompts/
 │   ├── v4.0.md
 │   ├── v4.1.md
 │   └── v4.2.md
+├── agente_conversacional/
+│   ├── v1.0.md
+│   ├── v1.1.md
+│   └── v1.2.md
 ├── reembolso_assistente/
 │   ├── v1.0.md
 │   ├── v1.1.md
@@ -185,6 +189,14 @@ o código carrega e inclui o schema e um template JSON na mensagem enviada ao mo
 O schema e sua documentação apontam de volta para este prompt. Após validar os
 caminhos, o código mescla a proposta na configuração definida por
 [`json/reconciliation/schemas/mapping_config.schema.json`](../json/reconciliation/schemas/mapping_config.schema.json).
+
+## `agente_conversacional`
+
+O [v1.0](./agente_conversacional/v1.0.md) interpreta a tarefa e exige os dados
+necessários. A [v1.1](./agente_conversacional/v1.1.md) acrescenta mensagens de
+encaminhamento para análise, pagamento, prazo e completude. A
+[v1.2](./agente_conversacional/v1.2.md), padrão atual, também encaminha pedidos
+de envio ou atualização da exportação do plano.
 
 ## `reembolso_assistente`
 

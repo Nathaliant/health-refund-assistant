@@ -46,6 +46,15 @@
       "deterministic_tools": ["avaliar_documento"],
       "allowed_outputs": ["concluido", "aguardando_documento", "aguardando_revisao"]
     },
+    "atualizar_exportacao": {
+      "aliases": ["enviar exportação", "nova exportação", "importar exportação", "atualizar dados do plano", "enviar arquivos do plano"],
+      "minimum_inputs": ["exportacao_do_plano"],
+      "missing_input": "exportacao_do_plano",
+      "prompt": "reembolso_assistente/v1.2",
+      "schema": "assistant_answer.schema.json",
+      "deterministic_tools": [],
+      "allowed_outputs": ["aguardando_exportacao", "aguardando_documento"]
+    },
     "categoria_nao_mapeada": {
       "aliases": [],
       "minimum_inputs": [],

@@ -158,12 +158,33 @@ def avaliar_documento(
         for erro in (exportacao.get("erros") or [])
     ]
 
-    claims_by_id: Dict[str, list[Dict[str, Any]]] = {}
-    for exportacao in exportacoes_lista:
+    datas_importacao = [
+        parse_date(
+            exportacao.get("importado_em")[:10]
+            if isinstance(exportacao.get("importado_em"), str)
+            else exportacao.get("_importado_em")
+        )
+        for exportacao in exportacoes_lista
+    ]
+
+    versoes_por_id: Dict[str, list[tuple[date, Dict[str, Any]]]] = {}
+    for exportacao, data_importacao_item in zip(exportacoes_lista, datas_importacao):
+        data_efetiva = data_importacao_item or date.min
         for claim in load_claims(exportacao, mapping):
-            versions = claims_by_id.setdefault(claim["source_id"], [])
-            if claim not in versions:
-                versions.append(claim)
+            versoes_por_id.setdefault(claim["source_id"], []).append(
+                (data_efetiva, claim)
+            )
+
+    # Merge entre exportações: prevalece a versão importada mais recentemente;
+    # só há conflito entre versões divergentes com a mesma data de importação.
+    claims_by_id: Dict[str, list[Dict[str, Any]]] = {}
+    for claim_id, versoes in versoes_por_id.items():
+        data_mais_recente = max(data for data, _ in versoes)
+        recentes: list[Dict[str, Any]] = []
+        for data, claim in versoes:
+            if data == data_mais_recente and claim not in recentes:
+                recentes.append(claim)
+        claims_by_id[claim_id] = recentes
 
     notas_normalizadas = [
         {
@@ -215,14 +236,6 @@ def avaliar_documento(
                 situacao_prazo = "dentro_do_prazo_simulado"
 
     regras_prazo = carregar_regras_prazo_confirmadas()
-    datas_importacao = [
-        parse_date(
-            exportacao.get("importado_em")[:10]
-            if isinstance(exportacao.get("importado_em"), str)
-            else exportacao.get("_importado_em")
-        )
-        for exportacao in exportacoes_lista
-    ]
     datas_importacao_validas = [valor for valor in datas_importacao if valor is not None]
     data_importacao = max(datas_importacao_validas) if datas_importacao_validas else data_referencia
 

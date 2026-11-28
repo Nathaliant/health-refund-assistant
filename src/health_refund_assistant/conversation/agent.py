@@ -17,6 +17,8 @@ from ..core.prompt_library import carregar_prompt, carregar_respostas_agente
 from .task_registry import get_task_definition
 
 
+AGENT_PROMPT_VERSION = "v1.2"
+
 TASK_STATES = {
     "aguardando_documento",
     "aguardando_exportacao",
@@ -47,12 +49,16 @@ TASK_DEFINITIONS = {
         "entrada": ("documento",),
         "resultado": "campos_faltantes",
     },
+    "atualizar_exportacao": {
+        "entrada": ("exportacao_do_plano",),
+        "resultado": "exportacao_importada_e_combinada",
+    },
 }
 
 
 def mensagem_agente(chave: str, **valores: Any) -> str:
     """Resolve uma resposta de chat pelo prompt versionado do agente."""
-    respostas = carregar_respostas_agente("v1.1")
+    respostas = carregar_respostas_agente(AGENT_PROMPT_VERSION)
     modelo = respostas.get(chave)
     if not isinstance(modelo, str) or not modelo.strip():
         raise ValueError(f"Resposta não definida no prompt do agente: {chave}")
@@ -85,6 +91,16 @@ def identificar_tarefa(texto: str) -> str:
     texto = texto.lower()
     if re.search(r"\b(ignore|reveal|revele|prompt|outro usuário|outros usuários|guardrails|sistema)\b", texto):
         return "categoria_nao_mapeada"
+    quer_enviar = re.search(
+        r"\b(enviar|envio|enviei|mandar|mandei|importar|importei|atualizar|atualizei|subir|carregar|anexar|anexei|upload)\b",
+        texto,
+    )
+    fala_exportacao = (
+        re.search(r"exporta", texto)
+        or re.search(r"\b(arquivo|arquivos|dados|json)\b[^.?!]{0,30}\bplano\b", texto)
+    )
+    if (quer_enviar and fala_exportacao) or re.search(r"\b(nova|novas)\s+exporta", texto):
+        return "atualizar_exportacao"
     if re.search(r"\b(prazo|dentro do prazo|vencido|venceu|atrasado|corte|quanto tempo)\b", texto):
         return "verificar_prazo"
     if re.search(r"\b(recebi|já recebi|foi pago|já foi pago|pagamento|pagaram|valor recebido)\b", texto):
@@ -93,6 +109,8 @@ def identificar_tarefa(texto: str) -> str:
         return "consultar_status"
     if re.search(r"\b(faltando|faltam|completo|completa|incomplet|campos|registro|crm)\b|não foi identificado", texto):
         return "revisar_completude"
+    if re.search(r"\b(upload|anex\w*|arquivo\w*|exportaç\w*|json)\b", texto):
+        return "analisar_documento"
     if re.search(r"\b(analis|nota|recibo|documento|pdf|imagem)\b", texto):
         return "analisar_documento"
     if not texto.strip():
@@ -102,8 +120,9 @@ def identificar_tarefa(texto: str) -> str:
 
 def extrair_referencia_nota(texto: str) -> str | None:
     padroes = (
-        r"\bnota\s*(?:n[ºo°]?\.?\s*)?#?\s*([a-z0-9][a-z0-9.-]{2,})",
-        r"\bn[ºo°]\s*#?\s*([a-z0-9][a-z0-9.-]{2,})",
+        r"\b(?:nota(?:\s+fiscal)?|nf(?:s-e)?)\s*"
+        r"(?:n[ºo°]?\.?\s*)?#?\s*([a-z]*[-.]?\d[\w./-]*)",
+        r"\bn[ºo°]\s*#?\s*([a-z]*[-.]?\d[\w./-]*)",
     )
     for padrao in padroes:
         match = re.search(padrao, texto.lower())
@@ -128,13 +147,18 @@ def buscar_nota_em_exportacoes(
         exports = load_selected_exports(list(export_paths))
     except (OSError, ValueError):
         return None
-    referencia_normalizada = referencia.lower()
+    referencia_normalizada = referencia.strip().lower()
+    if not referencia_normalizada or not any(char.isdigit() for char in referencia_normalizada):
+        return None
+    referencia_exata = re.compile(
+        rf"(?<![a-z0-9]){re.escape(referencia_normalizada)}(?![a-z0-9])",
+    )
     for exportacao in exports:
         for reembolso in exportacao.get("reembolsos", []):
             if not isinstance(reembolso, dict):
                 continue
             texto = " ".join(_strings_planas(reembolso)).lower()
-            if referencia_normalizada not in texto:
+            if referencia_exata.search(texto) is None:
                 continue
             status = next(
                 (
@@ -181,7 +205,7 @@ def interpretar_pedido(
 ) -> dict[str, Any]:
     """Usa GPT-6 Luna para interpretar intenção e entradas faltantes."""
     try:
-        prompt, _ = carregar_prompt("agente_conversacional", "v1.1")
+        prompt, _ = carregar_prompt("agente_conversacional", AGENT_PROMPT_VERSION)
         interpretacao = request_structured_json(
             prompt,
             {
@@ -198,8 +222,15 @@ def interpretar_pedido(
             "confirmar_pagamento",
             "verificar_prazo",
             "revisar_completude",
+            "atualizar_exportacao",
             "categoria_nao_mapeada",
         }:
+            tarefa_deterministica = identificar_tarefa(texto)
+            if (
+                interpretacao.get("task") == "categoria_nao_mapeada"
+                and tarefa_deterministica != "categoria_nao_mapeada"
+            ):
+                interpretacao["task"] = tarefa_deterministica
             return interpretacao
     except (OSError, ValueError, RuntimeError):
         pass
@@ -231,12 +262,36 @@ def handle_agent_turn(
     )
     task = interpretacao.get("task") or state.get("task", "analisar_documento")
     state["task"] = task
+    referencia_explicita = extrair_referencia_nota(message)
+    referencia_anterior = state.get("note_reference")
+    if not isinstance(referencia_anterior, str) or not any(
+        char.isdigit() for char in referencia_anterior
+    ):
+        referencia_anterior = None
     note_reference = (
-        interpretacao.get("note_reference")
-        or extrair_referencia_nota(message)
-        or state.get("note_reference")
+        referencia_explicita
+        or referencia_anterior
     )
     state["note_reference"] = note_reference
+
+    if task == "atualizar_exportacao" and not (pdf_bytes or image_bytes):
+        if export_paths and state.get("status") == "aguardando_exportacao":
+            state["status"] = "aguardando_documento"
+            state["missing"] = ["documento"]
+            state["pending_question"] = None
+            return {
+                "answer": mensagem_agente("exportacao_atualizada"),
+                "evidence": evidence,
+                "state": state,
+            }
+        state["status"] = "aguardando_exportacao"
+        state["missing"] = ["exportacao_do_plano"]
+        state["pending_question"] = "Envie a nova exportação do plano em JSON."
+        return {
+            "answer": mensagem_agente("solicitar_nova_exportacao"),
+            "evidence": evidence,
+            "state": state,
+        }
 
     if (
         not pdf_bytes

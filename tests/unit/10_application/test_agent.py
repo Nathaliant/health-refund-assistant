@@ -15,7 +15,10 @@ from health_refund_assistant.conversation.agent import (
     handle_agent_turn,
     identificar_tarefa,
 )
-from health_refund_assistant.web.web_app import reset_agent_session
+from health_refund_assistant.web.web_app import (
+    advance_after_plan_export,
+    reset_agent_session,
+)
 from health_refund_assistant.core.prompt_library import (
     analisar_secoes_prompt,
     carregar_respostas_agente,
@@ -48,6 +51,11 @@ class AgentTaskTests(unittest.TestCase):
             "pending_pdf": b"pdf",
             "pending_image": b"imagem",
             "pending_export_paths": ["exportacao.json"],
+            "selected_export_paths": ["exportacao.json"],
+            "pending_export_name": "exportacao.json",
+            "pending_export_hash": "hash",
+            "pending_document_name": "nota.pdf",
+            "pending_document_hash": "hash",
         }
         reset_agent_session(state)
         self.assertEqual(state["conversation"]["messages"], [])
@@ -55,6 +63,29 @@ class AgentTaskTests(unittest.TestCase):
         self.assertNotIn("pending_pdf", state)
         self.assertNotIn("pending_image", state)
         self.assertNotIn("pending_export_paths", state)
+        self.assertNotIn("selected_export_paths", state)
+        self.assertNotIn("pending_export_name", state)
+        self.assertNotIn("pending_document_name", state)
+
+    def test_importacao_de_exportacao_avanca_para_upload_do_documento(self):
+        result = advance_after_plan_export(
+            {
+                "messages": [
+                    {"role": "user", "content": "Quero analisar uma nota fiscal"},
+                ],
+                "evidence": None,
+                "agent": {
+                    "task": "analisar_documento",
+                    "status": "aguardando_exportacao",
+                    "missing": ["exportacao_do_plano"],
+                },
+            }
+        )
+
+        self.assertEqual(result["agent"]["status"], "aguardando_documento")
+        self.assertEqual(result["agent"]["missing"], ["documento"])
+        self.assertIsNone(result["agent"]["note_reference"])
+        self.assertIn("nota fiscal", result["messages"][-1]["content"].lower())
 
     def test_classifica_pagamento_recebido(self):
         self.assertEqual(
@@ -62,6 +93,68 @@ class AgentTaskTests(unittest.TestCase):
             "confirmar_pagamento",
         )
         self.assertEqual(extrair_referencia_nota("nota 1049"), "1049")
+        self.assertEqual(
+            extrair_referencia_nota("nota fiscal NFS-e 1001"),
+            "1001",
+        )
+
+    def test_nao_trata_termo_generico_como_numero_da_nota(self):
+        self.assertIsNone(extrair_referencia_nota("Quero enviar uma nota fiscal"))
+        self.assertIsNone(extrair_referencia_nota("Qual foi a nota em análise?"))
+
+    def test_classifica_envio_de_arquivos_do_plano_como_atualizacao(self):
+        self.assertEqual(
+            identificar_tarefa("Quero enviar os arquivos do plano"),
+            "atualizar_exportacao",
+        )
+
+    def test_fallback_deterministico_corrige_categoria_nao_mapeada_da_ia(self):
+        with patch(
+            "health_refund_assistant.conversation.agent.request_structured_json",
+            return_value={
+                "task": "categoria_nao_mapeada",
+                "note_reference": None,
+                "missing": [],
+                "mensagem": None,
+            },
+        ):
+            from health_refund_assistant.conversation.agent import interpretar_pedido
+
+            result = interpretar_pedido(
+                "Quero enviar os arquivos do plano",
+                None,
+                False,
+                False,
+            )
+
+        self.assertEqual(result["task"], "atualizar_exportacao")
+
+    def test_referencia_inventada_pela_interpretacao_nao_consulta_exportacao(self):
+        with (
+            patch(
+                "health_refund_assistant.conversation.agent.interpretar_pedido",
+                return_value={
+                    "task": "consultar_status",
+                    "note_reference": "fiscal",
+                    "missing": [],
+                    "mensagem": None,
+                },
+            ),
+            patch(
+                "health_refund_assistant.conversation.agent.executar_ferramenta",
+            ) as ferramenta,
+        ):
+            result = handle_agent_turn(
+                "Quero enviar uma nota fiscal para verificar o reembolso",
+                None,
+                None,
+                export_paths=[Path("exportacao.json")],
+            )
+
+        self.assertEqual(result["state"]["status"], "aguardando_documento")
+        self.assertIsNone(result["state"]["note_reference"])
+        self.assertIn("nota fiscal", result["answer"].lower())
+        ferramenta.assert_not_called()
 
     def test_solicita_documento_para_confirmar_pagamento(self):
         result = handle_agent_turn(

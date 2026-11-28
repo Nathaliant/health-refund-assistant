@@ -10,6 +10,7 @@
         "confirmar_pagamento",
         "verificar_prazo",
         "revisar_completude",
+        "atualizar_exportacao",
         "categoria_nao_mapeada"
       ]
     },

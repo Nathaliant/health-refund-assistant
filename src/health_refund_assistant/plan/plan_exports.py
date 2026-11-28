@@ -5,6 +5,7 @@ Processamento: valida conteúdo e período, salva ou carrega exportações.
 Saídas: caminhos e dados das exportações ou erros de importação.
 """
 
+import hashlib
 import json
 import re
 from datetime import datetime
@@ -29,6 +30,31 @@ def import_plan_export(name: str, content: bytes) -> Path:
     validar_periodo_exportacao(exportacao, safe_name)
 
     PLAN_EXPORTS_DIR.mkdir(parents=True, exist_ok=True)
+    identity = dict(exportacao)
+    for field in ("importado_em", "_importado_em", "_nome_arquivo"):
+        identity.pop(field, None)
+    content_hash = hashlib.sha256(
+        json.dumps(identity, ensure_ascii=False, sort_keys=True).encode("utf-8")
+    ).hexdigest()
+    for existing in available_plan_exports():
+        try:
+            existing_data = json.loads(existing.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+            continue
+        if not isinstance(existing_data, dict):
+            continue
+        for field in ("importado_em", "_importado_em", "_nome_arquivo"):
+            existing_data.pop(field, None)
+        existing_hash = hashlib.sha256(
+            json.dumps(
+                existing_data,
+                ensure_ascii=False,
+                sort_keys=True,
+            ).encode("utf-8")
+        ).hexdigest()
+        if existing_hash == content_hash:
+            return existing
+
     imported_at = datetime.now(ZoneInfo("America/Sao_Paulo"))
     timestamp = imported_at.strftime("%Y%m%d-%H%M%S")
     exportacao["importado_em"] = imported_at.isoformat()

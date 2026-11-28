@@ -45,6 +45,40 @@ class PlanExportsTests(unittest.TestCase):
             self.assertEqual(saved_data["reembolsos"], [])
             self.assertIn("importado_em", saved_data)
 
+    def test_import_reuses_existing_file_for_identical_content(self):
+        export = {
+            "periodo": {"de": "01/03/2026", "ate": "31/03/2026"},
+            "reembolsos": [],
+        }
+        content = json.dumps(export).encode("utf-8")
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.object(plan_exports, "PLAN_EXPORTS_DIR", Path(directory)):
+                first = plan_exports.import_plan_export("plano.json", content)
+                second = plan_exports.import_plan_export("plano-2.json", content)
+
+            self.assertEqual(first, second)
+            self.assertEqual(list(Path(directory).glob("*.json")), [first])
+
+    def test_import_reuses_existing_file_when_reuploaded_with_import_metadata(self):
+        export = {
+            "periodo": {"de": "01/03/2026", "ate": "31/03/2026"},
+            "reembolsos": [],
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.object(plan_exports, "PLAN_EXPORTS_DIR", Path(directory)):
+                first = plan_exports.import_plan_export(
+                    "plano.json",
+                    json.dumps(export).encode("utf-8"),
+                )
+                stored = json.loads(first.read_text(encoding="utf-8"))
+                second = plan_exports.import_plan_export(
+                    "reexportado.json",
+                    json.dumps(stored).encode("utf-8"),
+                )
+
+            self.assertEqual(first, second)
+            self.assertEqual(list(Path(directory).glob("*.json")), [first])
+
     def test_import_rejects_non_object_reimbursement_records(self):
         export = {
             "periodo": {"de": "01/03/2026", "ate": "31/03/2026"},

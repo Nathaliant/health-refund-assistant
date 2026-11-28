@@ -41,6 +41,7 @@ def carregar_prompt(component: str, versao: str | None = None) -> tuple[str, str
     componentes_estruturados = {
         ("agente_conversacional", "v1.0"),
         ("agente_conversacional", "v1.1"),
+        ("agente_conversacional", "v1.2"),
         ("reembolso_assistente", "v1.2"),
         ("reembolso_status", "v1.2"),
         ("revisao_documental", "v1.1"),

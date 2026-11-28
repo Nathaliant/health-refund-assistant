@@ -34,7 +34,7 @@ from ..auth.local_auth import (
     validate_local_user,
 )
 from ..core.trace import append_trace_event, load_trace_events, text_hash
-from ..conversation.agent import handle_agent_turn
+from ..conversation.agent import handle_agent_turn, mensagem_agente
 from ..core.paths import INCOMING_DIR, PROMPTS_DIR
 from ..core.prompt_library import prompt_versions
 from ..plan.plan_exports import (
@@ -42,7 +42,6 @@ from ..plan.plan_exports import (
     export_assessment_json,
     import_assessment_json,
     import_plan_export,
-    latest_export_status,
 )
 
 
@@ -166,6 +165,36 @@ def reset_agent_session(session_state: dict) -> None:
     session_state.pop("pending_pdf", None)
     session_state.pop("pending_image", None)
     session_state.pop("pending_export_paths", None)
+    session_state.pop("selected_export_paths", None)
+    session_state.pop("pending_document_name", None)
+    session_state.pop("pending_document_hash", None)
+    session_state.pop("pending_export_name", None)
+    session_state.pop("pending_export_hash", None)
+
+
+def advance_after_plan_export(conversation: dict) -> dict:
+    """Registra a exportação e encaminha a conversa para o documento."""
+    agent = dict(conversation.get("agent") or {})
+    agent.update(
+        {
+            "task": agent.get("task") or "analisar_documento",
+            "status": "aguardando_documento",
+            "missing": ["documento"],
+            "note_reference": None,
+            "pending_question": mensagem_agente("exportacao_aguardando_documento"),
+        }
+    )
+    return {
+        **conversation,
+        "messages": [
+            *conversation["messages"],
+            {
+                "role": "assistant",
+                "content": mensagem_agente("exportacao_aguardando_documento"),
+            },
+        ],
+        "agent": agent,
+    }
 
 
 def local_user_login() -> str | None:
@@ -285,16 +314,36 @@ def main() -> None:
             key=f"export_upload_{st.session_state.get('upload_version', 0)}",
         )
         if export_upload is not None:
-            try:
-                path = import_plan_export(export_upload.name, export_upload.getvalue())
-                st.session_state["pending_export_paths"] = [str(path)]
-                st.success("Exportação importada. Continue no chat.")
-                st.session_state["upload_version"] = (
-                    st.session_state.get("upload_version", 0) + 1
-                )
-                st.rerun()
-            except (ExportPeriodError, OSError, ValueError) as error:
-                st.error(str(error))
+            content = export_upload.getvalue()
+            digest = hashlib.sha256(content).hexdigest()
+            if st.session_state.get("pending_export_hash") != digest:
+                try:
+                    path = import_plan_export(export_upload.name, content)
+                    selected_paths = [str(path)]
+                    for stored in available_plan_exports():
+                        if stored.resolve() != path.resolve():
+                            selected_paths.append(str(stored))
+                    st.session_state["pending_export_paths"] = selected_paths
+                    st.session_state["selected_export_paths"] = selected_paths
+                    st.session_state["pending_export_name"] = export_upload.name
+                    st.session_state["pending_export_hash"] = digest
+                except (ExportPeriodError, OSError, ValueError) as error:
+                    st.error(str(error))
+                else:
+                    updated = advance_after_plan_export(conversation)
+                    save_conversation(
+                        updated["messages"],
+                        updated["evidence"],
+                        path=conversation_path,
+                        agent=updated["agent"],
+                    )
+                    st.session_state["conversation"] = load_conversation(conversation_path)
+                    st.session_state["upload_version"] = (
+                        st.session_state.get("upload_version", 0) + 1
+                    )
+                    st.rerun()
+            else:
+                st.success(f"Exportação recebida: {export_upload.name}.")
     elif state.get("status") in {"aguardando_documento", "aguardando_revisao"}:
         document_upload = st.file_uploader(
             "Envie a nota fiscal ou o recibo",
@@ -305,15 +354,24 @@ def main() -> None:
         if document_upload is not None:
             suffix = Path(document_upload.name).suffix.lower()
             content = document_upload.getvalue()
-            if suffix == ".pdf":
-                st.session_state["pending_pdf"] = content
-            else:
-                st.session_state["pending_image"] = content
-            st.success("Documento recebido. Continue no chat.")
-            st.session_state["upload_version"] = (
-                st.session_state.get("upload_version", 0) + 1
-            )
-            st.rerun()
+            digest = hashlib.sha256(content).hexdigest()
+            if st.session_state.get("pending_document_hash") != digest:
+                if suffix == ".pdf":
+                    st.session_state["pending_pdf"] = content
+                    st.session_state.pop("pending_image", None)
+                else:
+                    st.session_state["pending_image"] = content
+                    st.session_state.pop("pending_pdf", None)
+                st.session_state["pending_document_name"] = document_upload.name
+                st.session_state["pending_document_hash"] = digest
+            st.success(f"Documento recebido: {document_upload.name}. Continue no chat.")
+
+    pending_export_name = st.session_state.get("pending_export_name")
+    pending_document_name = st.session_state.get("pending_document_name")
+    if pending_export_name:
+        st.caption(f"Exportação pronta para uso: {pending_export_name}")
+    if pending_document_name:
+        st.caption(f"Documento pronto para uso: {pending_document_name}")
 
     question = st.chat_input("Fale com o assistente sobre seu reembolso")
     if question is not None:
@@ -323,16 +381,11 @@ def main() -> None:
                 pdf_bytes = st.session_state.pop("pending_pdf", None)
                 image_bytes = st.session_state.pop("pending_image", None)
                 pending_exports = st.session_state.pop("pending_export_paths", [])
+                selected_exports = st.session_state.get("selected_export_paths", [])
                 import_paths = [
-                    Path(path) for path in pending_exports
+                    Path(path) for path in (pending_exports or selected_exports)
                     if Path(path).is_file()
                 ]
-                if not import_paths:
-                    export_status = latest_export_status(
-                        datetime.now(ZoneInfo("America/Sao_Paulo"))
-                    )
-                    if export_status["atualizada"]:
-                        import_paths = [Path(export_status["caminho"])]
                 attachment_items = []
                 evidence_for_turn = evidence
 
@@ -359,6 +412,11 @@ def main() -> None:
                     st.session_state.pop("pending_pdf", None)
                     st.session_state.pop("pending_image", None)
                     st.session_state.pop("pending_export_paths", None)
+                    st.session_state.pop("selected_export_paths", None)
+                    st.session_state.pop("pending_document_name", None)
+                    st.session_state.pop("pending_document_hash", None)
+                    st.session_state.pop("pending_export_name", None)
+                    st.session_state.pop("pending_export_hash", None)
 
                 messages = history + [
                     {"role": "user", "content": question or "Documento anexado"},

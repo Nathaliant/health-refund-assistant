@@ -7,6 +7,13 @@ detalhes de cada commit.
 
 ### Versão declarada
 
+- **0.4.8**: corrigido o fluxo de anexos do chat. Arquivos selecionados permanecem
+  visíveis até o processamento, uploads idênticos do plano não geram cópias e
+  pedidos para enviar arquivos/JSON iniciam a importação corretamente. Após a
+  importação da exportação, a conversa avança imediatamente para o envio da
+  nota; expressões como “nota fiscal” não são mais interpretadas como o número
+  da nota e não localizam registros arbitrários.
+
 - **0.4.7**: correção de caminhos do pacote Chrome. O ZIP agora preserva os
   diretórios declarados no Manifest V3, valida service worker, popup e content
   scripts antes da publicação e entrega a extensão na versão 1.1.1.
