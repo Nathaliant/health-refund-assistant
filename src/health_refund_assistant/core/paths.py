@@ -31,6 +31,7 @@ SCHEMA_LOCATIONS = {
     "vlm_extraction.schema.json": JSON_ROOT / "extraction" / "schemas" / "vlm_extraction.schema.json",
     "vlm_extraction_v4.schema.json": JSON_ROOT / "extraction" / "schemas" / "vlm_extraction_v4.schema.json",
     "vlm_extraction_v4_2.schema.json": JSON_ROOT / "extraction" / "schemas" / "vlm_extraction_v4_2.schema.json",
+    "service_description_check.schema.json": JSON_ROOT / "extraction" / "schemas" / "service_description_check.schema.json",
     "mapping_config.schema.json": JSON_ROOT / "reconciliation" / "schemas" / "mapping_config.schema.json",
     "mapping_proposal.schema.json": JSON_ROOT / "reconciliation" / "schemas" / "mapping_proposal.schema.json",
     "reconciliation_report.schema.json": JSON_ROOT / "reconciliation" / "schemas" / "reconciliation_report.schema.json",

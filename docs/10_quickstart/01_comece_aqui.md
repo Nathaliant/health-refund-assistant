@@ -17,8 +17,11 @@ make setup-codespace
 make run
 ```
 
-Configure `OPENAPI_TOKEN` no ambiente ou como segredo do Codespaces, sem
-compartilhar seu valor. O projeto não carrega `.env` automaticamente.
+Configure `OPENAPI_TOKEN` no ambiente ou como segredo do Codespaces. O `make run`
+também aceita `OPENAI_API_KEY` e, se nenhum token estiver definido no ambiente
+ou em `.env`, solicita a chave sem eco no terminal, sem
+compartilhar seu valor. A aplicação não lê o arquivo diretamente; o Make faz a
+validação antes de iniciá-la.
 `OPENAI_BASE_URL` é opcional; a disponibilidade do modelo padrão `gpt-6-luna`
 depende do provedor configurado.
 

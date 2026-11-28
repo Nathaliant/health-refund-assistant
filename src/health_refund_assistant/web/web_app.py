@@ -111,11 +111,38 @@ def _show_assessment(assessment: dict) -> None:
             "Elegibilidade: não é possível avaliar. " + eligibility["motivo"]
         )
 
+    identificacao = assessment.get("identificacao_prestador")
+    if identificacao and identificacao["situacao"] != "valido":
+        mensagem_identificacao = (
+            f"CNPJ/CPF do prestador ({identificacao['valor']}): "
+            if identificacao.get("valor")
+            else "CNPJ/CPF do prestador: "
+        ) + identificacao["aviso"]
+        if identificacao["situacao"] == "ausente":
+            st.warning(mensagem_identificacao)
+        else:
+            st.error(mensagem_identificacao)
+
     if assessment["campos_incompletos"]:
         st.warning(
             "Nota incompleta: "
             + ", ".join(assessment["campos_incompletos"])
             + ". A correspondência e a elegibilidade podem não ser conclusivas."
+        )
+    if assessment.get("campos_invalidos"):
+        st.error(
+            "Conteúdo inválido na nota: "
+            + "; ".join(
+                f"{item['descricao_campo']} ('{item['valor']}') — {item['motivo']}"
+                for item in assessment["campos_invalidos"]
+            )
+            + ". Verifique o documento antes de prosseguir."
+        )
+    validacao_descricao = assessment.get("validacao_descricao")
+    if validacao_descricao and validacao_descricao.get("situacao") == "falha_na_validacao":
+        st.warning(
+            "Não foi possível validar a descrição do serviço por IA: "
+            + validacao_descricao["motivo"]
         )
     if assessment["periodo_dos_datasets_cobre_data_base"] is False:
         st.warning(

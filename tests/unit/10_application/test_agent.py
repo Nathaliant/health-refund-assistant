@@ -102,6 +102,21 @@ class AgentTaskTests(unittest.TestCase):
         self.assertIsNone(extrair_referencia_nota("Quero enviar uma nota fiscal"))
         self.assertIsNone(extrair_referencia_nota("Qual foi a nota em análise?"))
 
+    def test_pedido_de_envio_de_exportacao_abre_upload_e_confirma_importacao(self):
+        first = handle_agent_turn("Quero enviar os arquivos do plano", None, None)
+        self.assertEqual(first["state"]["task"], "atualizar_exportacao")
+        self.assertEqual(first["state"]["status"], "aguardando_exportacao")
+        self.assertIn("exportação", first["answer"].lower())
+
+        follow_up = handle_agent_turn(
+            "Enviei a nova exportação do plano",
+            first["state"],
+            None,
+            export_paths=[Path("exportacao.json")],
+        )
+        self.assertEqual(follow_up["state"]["status"], "aguardando_documento")
+        self.assertIn("mais recentes", follow_up["answer"].lower())
+
     def test_classifica_envio_de_arquivos_do_plano_como_atualizacao(self):
         self.assertEqual(
             identificar_tarefa("Quero enviar os arquivos do plano"),

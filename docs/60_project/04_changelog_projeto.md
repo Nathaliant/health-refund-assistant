@@ -7,12 +7,25 @@ detalhes de cada commit.
 
 ### Versão declarada
 
+- **0.4.9**: validações adicionais do documento fiscal. A avaliação confere
+  formato e dígitos verificadores do CNPJ/CPF do prestador (incluindo o CNPJ
+  alfanumérico da Receita Federal) e expõe a evidência `identificacao_prestador`;
+  novas regras determinísticas de plausibilidade reprovam conteúdo inválido em
+  `campos_invalidos` (nome, registro profissional e descrição); a descrição do
+  serviço passa por classificação adicional por IA (`validacao_descricao/v1.0`)
+  e o prompt de extração `vlm_extractor/v4.3` reforça a captura literal dos
+  campos. A interface alerta identificação fiscal inválida, malformada ou
+  ausente. As checagens não consultam cadastros externos.
+
 - **0.4.8**: corrigido o fluxo de anexos do chat. Arquivos selecionados permanecem
   visíveis até o processamento, uploads idênticos do plano não geram cópias e
   pedidos para enviar arquivos/JSON iniciam a importação corretamente. Após a
   importação da exportação, a conversa avança imediatamente para o envio da
   nota; expressões como “nota fiscal” não são mais interpretadas como o número
-  da nota e não localizam registros arbitrários.
+  da nota e não localizam registros arbitrários. Nova intenção
+  `atualizar_exportacao` (prompt `agente_conversacional/v1.2`) permite enviar
+  exportações do plano a qualquer momento; as exportações são combinadas e,
+  para o mesmo pedido, prevalece o registro da importação mais recente.
 
 - **0.4.7**: correção de caminhos do pacote Chrome. O ZIP agora preserva os
   diretórios declarados no Manifest V3, valida service worker, popup e content

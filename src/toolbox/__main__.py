@@ -25,6 +25,7 @@ def main() -> int:
             "start_local_vlm",
             "start_assistant",
             "restart_assistant",
+            "run_with_token",
             "converter_modelo",
         ),
     )
@@ -55,11 +56,15 @@ def main() -> int:
         from .operacoes import start_assistant as executar
     elif args.comando == "restart_assistant":
         from .operacoes import restart_assistant as executar
+    elif args.comando == "run_with_token":
+        from .token_guard import main as executar
     elif args.comando == "converter_modelo":
         from .operacoes import converter_modelo as executar
     else:
         raise SystemExit(2)
-    if args.comando in {
+    if args.comando == "run_with_token":
+        resultado = executar(args.argumentos)
+    elif args.comando in {
         "setup_app",
         "setup_training",
         "setup_conversion",

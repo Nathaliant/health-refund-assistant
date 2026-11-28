@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://example.invalid/health-refund-assistant/service_description_check.schema.json",
+  "title": "Validação da descrição do serviço",
+  "description": "Classificação por IA se a descrição extraída corresponde a um serviço de saúde.",
+  "type": "object",
+  "properties": {
+    "descricao_e_servico_saude": {"type": "boolean"},
+    "categoria": {
+      "type": "string",
+      "enum": [
+        "consulta_medica",
+        "exame_laboratorial",
+        "exame_imagem",
+        "procedimento_medico",
+        "terapia",
+        "odontologia",
+        "outro_servico_saude",
+        "nao_e_servico_saude"
+      ]
+    },
+    "justificativa": {"type": "string"}
+  },
+  "required": ["descricao_e_servico_saude", "categoria", "justificativa"],
+  "additionalProperties": false
+}

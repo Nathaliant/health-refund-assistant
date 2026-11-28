@@ -87,8 +87,11 @@ python3 -m venv .venv
 make setup
 ```
 
-Configure `OPENAPI_TOKEN` no ambiente ou como segredo do Codespaces. O código
-não carrega `.env` automaticamente. `OPENAI_BASE_URL` é opcional; o identificador
+Antes de iniciar, `make run` busca `OPENAPI_TOKEN` ou `OPENAI_API_KEY` no ambiente
+e no `.env`. Se nenhum estiver configurado, solicita o token sem exibi-lo no
+terminal e o repassa somente ao processo iniciado. Configure
+`OPENAPI_TOKEN` como segredo do Codespaces para evitar esse pedido interativo.
+`OPENAI_BASE_URL` é opcional; o identificador
 padrão do modelo é `gpt-6-luna`, cuja disponibilidade e compatibilidade dependem
 do provedor configurado. O nome de um modelo usado no Copilot não garante acesso
 ao mesmo identificador pela API.

@@ -9,7 +9,7 @@ processo. Os caminhos são definidos em
 ```text
 json/
 ├── extraction/
-│   └── schemas/                     # Contratos VLM por versão, inclusive v4.2
+│   └── schemas/                     # Contratos VLM por versão e validação de descrição (service_description_check)
 ├── reconciliation/
 │   ├── schemas/                     # Contratos: mapping_config, mapping_proposal, reconciliation_report
 │   └── reports/                     # Relatórios de conciliação

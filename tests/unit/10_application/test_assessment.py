@@ -42,6 +42,30 @@ class AssessmentTests(unittest.TestCase):
             "reembolsos": [],
         }
 
+    def test_identificacao_prestador_sinaliza_cnpj_invalido(self):
+        resultado = avaliar_documento(
+            self.document, [self.export], self.mapping, date(2026, 4, 1)
+        )
+        identificacao = resultado["identificacao_prestador"]
+        self.assertEqual(identificacao["tipo"], "cnpj")
+        self.assertEqual(identificacao["situacao"], "digito_verificador_invalido")
+
+        self.document["cnpj_cpf_prestador"] = "11.222.333/0001-81"
+        resultado = avaliar_documento(
+            self.document, [self.export], self.mapping, date(2026, 4, 1)
+        )
+        self.assertEqual(
+            resultado["identificacao_prestador"]["situacao"], "valido"
+        )
+
+        self.document["cnpj_cpf_prestador"] = None
+        resultado = avaliar_documento(
+            self.document, [self.export], self.mapping, date(2026, 4, 1)
+        )
+        self.assertEqual(
+            resultado["identificacao_prestador"]["situacao"], "ausente"
+        )
+
     def test_deadline_boundary_includes_day_30_and_excludes_day_31(self):
         at_day_30 = avaliar_documento(
             self.document,
@@ -120,6 +144,29 @@ class AssessmentTests(unittest.TestCase):
             ],
         )
 
+    def test_invalid_field_content_is_reported(self):
+        self.document["nome_profissional"] = "TESTE"
+        self.document["registro_profissional"] = "TESTE"
+        self.document["descricao_servico"] = "TESTE"
+        result = avaliar_documento(
+            self.document, [self.export], self.mapping, date(2026, 4, 1)
+        )
+        self.assertEqual(
+            [item["campo"] for item in result["campos_invalidos"]],
+            ["nome_profissional", "registro_profissional", "descricao_servico"],
+        )
+
+        valid = avaliar_documento(
+            {**self.document,
+             "nome_profissional": "Dra. Fictícia Ana",
+             "registro_profissional": "CRM 100001/SP",
+             "descricao_servico": "Consulta médica"},
+            [self.export],
+            self.mapping,
+            date(2026, 4, 1),
+        )
+        self.assertEqual(valid["campos_invalidos"], [])
+
     def test_export_not_covering_note_does_not_claim_request_missing(self):
         old_export = {
             "periodo": {"de": "01/01/2026", "ate": "31/01/2026"},
@@ -195,6 +242,43 @@ class AssessmentTests(unittest.TestCase):
         self.assertEqual(result["ids_com_registros_conflitantes"], ["SIN-SINT-001"])
         identical = avaliar_documento(self.document, [earlier, earlier], self.mapping, date(2026, 3, 20))
         self.assertEqual(len(identical["candidatos"]), 1)
+
+    def test_newer_export_version_supersedes_older_without_conflict(self):
+        claim = {
+            "numeroSinistro": "SIN-SINT-001",
+            "prestador": self.document["prestador"],
+            "beneficiario": "Beneficiário Sintético",
+            "status": "Em Análise",
+            "valorSolicitadoNum": 450.0,
+            "dataRealizacao": self.document["data_atendimento"],
+            "dataSolicitacao": "05/03/2026",
+            "procedimento": self.document["descricao_servico"],
+        }
+        earlier = {
+            **self.export,
+            "reembolsos": [claim],
+            "_importado_em": "2026-03-10",
+        }
+        paid = {
+            **claim, "status": "Reembolsado Integral",
+            "valorFinalReembolsadoNum": 450.0, "dataPagamento": "12/03/2026",
+        }
+        later = {
+            **self.export,
+            "reembolsos": [paid],
+            "importado_em": "2026-03-15T10:00:00-03:00",
+        }
+        for exports in ([earlier, later], [later, earlier]):
+            with self.subTest(ordem=[list(e)[-1] for e in exports]):
+                result = avaliar_documento(
+                    self.document, exports, self.mapping, date(2026, 3, 20)
+                )
+                self.assertEqual(len(result["candidatos"]), 1)
+                self.assertEqual(
+                    result["candidatos"][0]["financial_status"],
+                    "reembolsado_integral",
+                )
+                self.assertEqual(result["ids_com_registros_conflitantes"], [])
 
     def test_confirmed_d2_and_365_rules_are_opt_in(self):
         with tempfile.TemporaryDirectory() as directory:

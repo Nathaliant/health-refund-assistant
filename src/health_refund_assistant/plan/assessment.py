@@ -12,6 +12,8 @@ from typing import Any, Dict, Iterable, Tuple
 
 from ..core.json_contracts import validar_contrato_json
 from ..core.paths import PRAZO_CONFIG_PATH
+from .field_validation import validar_conteudo_campos
+from ..core.validacao_fiscal import validar_identificacao_prestador
 from .reconciliation import load_claims, parse_date, reconcile
 
 
@@ -147,6 +149,10 @@ def avaliar_documento(
         for campo, descricao in COMPLETENESS_FIELDS.items()
         if documento.get(campo) is None or documento.get(campo) == ""
     ]
+    campos_invalidos = validar_conteudo_campos(documento)
+    identificacao_prestador = validar_identificacao_prestador(
+        documento.get("cnpj_cpf_prestador")
+    )
     cobertura_periodo = (
         any(inicio <= data_prazo <= fim for inicio, fim in periodos)
         if data_prazo
@@ -323,6 +329,8 @@ def avaliar_documento(
             for inicio, fim in periodos
         ],
         "campos_incompletos": campos_ausentes,
+        "campos_invalidos": campos_invalidos,
+        "identificacao_prestador": identificacao_prestador,
         "erros_exportacao": erros_exportacao,
         "ids_com_registros_conflitantes": [
             claim_id for claim_id, versions in claims_by_id.items() if len(versions) > 1

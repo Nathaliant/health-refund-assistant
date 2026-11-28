@@ -87,11 +87,13 @@ download-vlm:
 	.venv-conversao/bin/python -c "from huggingface_hub import snapshot_download; snapshot_download(repo_id='HuggingFaceTB/SmolVLM-256M-Instruct', local_dir='models/smolvlm-hf', local_dir_use_symlinks=False, allow_patterns=['*.json','*.txt','*.jinja','*.model','*.safetensors','*.index.json'])"
 
 run:
-	PYTHONPATH=src STREAMLIT_BROWSER_GATHER_USAGE_STATS=false \
-		$(PYTHON_APP) -m streamlit run app.py --server.address 127.0.0.1 --server.port 8501 --server.headless true
+	PYTHONPATH=src $(PYTHON) -m toolbox run_with_token \
+		$(PYTHON_APP) -m streamlit run app.py \
+		--server.address 127.0.0.1 --server.port 8501 --server.headless true
 
 restart:
-	PYTHONPATH=src $(PYTHON_APP) -m toolbox restart_assistant
+	PYTHONPATH=src $(PYTHON) -m toolbox run_with_token \
+		$(PYTHON_APP) -m toolbox restart_assistant
 
 test:
 	PYTHONPATH=src $(PYTHON_APP) -m unittest discover -s tests -v

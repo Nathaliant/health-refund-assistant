@@ -47,6 +47,8 @@ def carregar_prompt(component: str, versao: str | None = None) -> tuple[str, str
         ("revisao_documental", "v1.1"),
         ("estimativa_pagamento", "v1.0"),
         ("vlm_extractor", "v4.2"),
+        ("vlm_extractor", "v4.3"),
+        ("validacao_descricao", "v1.0"),
         ("avaliacao_visual", "v1.0"),
     }
     if (component, versao) in componentes_estruturados and not validar_prompt_padrao(texto):

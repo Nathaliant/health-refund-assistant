@@ -11,7 +11,10 @@ import os
 from pathlib import Path
 from typing import Any, Dict, Sequence
 
+from openai import OpenAIError
+
 from ..plan.assessment import DEADLINE_DAYS, ExportPeriodError, avaliar_documento
+from ..plan.field_validation import ROTULOS_CAMPOS
 from ..plan.reconciliation import DEFAULT_MAPPING, load_mapping
 from ..documents.pdf_converter import converter_pdf_bytes_primeira_pagina_base64
 from ..plan.plan_exports import load_selected_exports
@@ -24,6 +27,7 @@ from ..documents.vlm_extractor import (
 from .revisao_documental import review_document
 from .resposta_assistente import create_assistant_answer
 from .estimativa_pagamento import estimar_pagamento
+from .validacao_descricao import validar_descricao_servico_ia
 
 
 class ExtractionError(RuntimeError):
@@ -113,6 +117,7 @@ def handle_request(
         "status": "nao_e_possivel_avaliar",
         "motivo": "As regras contratuais do plano não foram verificadas na aplicação.",
     }
+    assessment = aplicar_validacao_descricao(assessment, document_fields)
     review = review_document(
         request.question, image, document_fields, assessment, request.review_prompt_version
     )
@@ -131,6 +136,59 @@ def handle_request(
         review=review,
         answer=answer,
     )
+
+
+def aplicar_validacao_descricao(
+    assessment: Dict[str, Any], document_fields: Dict[str, Any]
+) -> Dict[str, Any]:
+    """Classifica por IA a descrição do serviço e registra reprovações."""
+    updated = dict(assessment)
+    invalidos = list(updated.get("campos_invalidos", []))
+    descricao = document_fields.get("descricao_servico")
+    ja_reprovada = any(
+        item["campo"] == "descricao_servico" for item in invalidos
+    )
+    if not descricao or not str(descricao).strip() or ja_reprovada:
+        updated["validacao_descricao"] = {
+            "situacao": "nao_avaliada",
+            "motivo": "Descrição ausente ou já reprovada na validação determinística.",
+        }
+        return updated
+    try:
+        resultado = validar_descricao_servico_ia(
+            str(descricao), document_fields.get("nome_profissional")
+        )
+    except (ValueError, OpenAIError) as error:
+        updated["validacao_descricao"] = {
+            "situacao": "falha_na_validacao",
+            "motivo": str(error),
+        }
+        return updated
+    if resultado["descricao_e_servico_saude"]:
+        updated["validacao_descricao"] = {
+            "situacao": "descricao_compativel_com_servico_saude",
+            "categoria": resultado["categoria"],
+            "justificativa": resultado["justificativa"],
+        }
+    else:
+        updated["validacao_descricao"] = {
+            "situacao": "descricao_nao_e_servico_saude",
+            "categoria": resultado["categoria"],
+            "justificativa": resultado["justificativa"],
+        }
+        invalidos.append(
+            {
+                "campo": "descricao_servico",
+                "descricao_campo": ROTULOS_CAMPOS["descricao_servico"],
+                "valor": str(descricao),
+                "motivo": (
+                    "a IA não reconheceu um serviço de saúde: "
+                    + resultado["justificativa"]
+                ),
+            }
+        )
+    updated["campos_invalidos"] = invalidos
+    return updated
 
 
 def atualizar_estimativa(

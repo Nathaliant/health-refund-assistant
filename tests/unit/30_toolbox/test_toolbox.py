@@ -144,6 +144,69 @@ class ToolboxTrackerTests(unittest.TestCase):
             self.assertEqual(toolbox_main(), 0)
             executar.assert_called_once_with()
 
+    def test_run_with_token_prefers_environment_and_normalizes_aliases(self):
+        from toolbox.token_guard import obter_token
+
+        with tempfile.TemporaryDirectory() as directory:
+            env_file = Path(directory) / ".env"
+            env_file.write_text("OPENAI_API_KEY=token-do-arquivo\n", encoding="utf-8")
+            solicitar = unittest.mock.Mock()
+
+            self.assertEqual(
+                obter_token(
+                    {"OPENAPI_TOKEN": "token-do-ambiente"},
+                    env_file,
+                    solicitar,
+                ),
+                "token-do-ambiente",
+            )
+            solicitar.assert_not_called()
+
+    def test_run_with_token_reads_env_file_before_prompting(self):
+        from toolbox.token_guard import obter_token
+
+        with tempfile.TemporaryDirectory() as directory:
+            env_file = Path(directory) / ".env"
+            env_file.write_text(
+                'export OPENAI_API_KEY="token-do-arquivo"\n',
+                encoding="utf-8",
+            )
+            solicitar = unittest.mock.Mock()
+
+            self.assertEqual(obter_token({}, env_file, solicitar), "token-do-arquivo")
+            solicitar.assert_not_called()
+
+    def test_run_with_token_prompts_without_echo_and_rejects_empty_input(self):
+        from toolbox.token_guard import obter_token
+
+        with tempfile.TemporaryDirectory() as directory:
+            env_file = Path(directory) / ".env"
+            solicitar = unittest.mock.Mock(return_value="token-informado")
+            self.assertEqual(obter_token({}, env_file, solicitar), "token-informado")
+            solicitar.assert_called_once()
+
+            with self.assertRaisesRegex(RuntimeError, "vazio ou é um valor de exemplo"):
+                obter_token({}, env_file, lambda _: "")
+
+    def test_run_with_token_propagates_canonical_and_compatible_names(self):
+        with (
+            patch("toolbox.token_guard.obter_token", return_value="token-seguro"),
+            patch(
+                "toolbox.token_guard.subprocess.run",
+                return_value=subprocess.CompletedProcess([], 7),
+            ) as executar,
+        ):
+            from toolbox.token_guard import main
+
+            self.assertEqual(main(["comando", "--opcao"]), 7)
+        ambiente = executar.call_args.kwargs["env"]
+        self.assertEqual(ambiente["OPENAPI_TOKEN"], "token-seguro")
+        self.assertEqual(ambiente["OPENAI_API_KEY"], "token-seguro")
+        self.assertEqual(
+            ambiente["STREAMLIT_BROWSER_GATHER_USAGE_STATS"],
+            "false",
+        )
+
     def test_toolbox_build_extension_calls_operation_without_arguments(self):
         with (
             patch("sys.argv", ["toolbox", "build_extension"]),

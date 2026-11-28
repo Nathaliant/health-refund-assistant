@@ -14,6 +14,82 @@ from health_refund_assistant.conversation import assistant
 from health_refund_assistant.plan.assessment import ExportPeriodError
 
 
+class DescriptionValidationTests(unittest.TestCase):
+    def setUp(self):
+        self.assessment = {"campos_invalidos": []}
+        self.fields = {
+            "descricao_servico": "Consulta médica",
+            "nome_profissional": "Dra. Fictícia Ana",
+        }
+
+    def test_valid_description_keeps_fields_clean(self):
+        with patch(
+            "health_refund_assistant.conversation.assistant.validar_descricao_servico_ia",
+            return_value={
+                "descricao_e_servico_saude": True,
+                "categoria": "consulta_medica",
+                "justificativa": "Descreve uma consulta médica.",
+            },
+        ):
+            result = assistant.aplicar_validacao_descricao(
+                self.assessment, self.fields
+            )
+        self.assertEqual(
+            result["validacao_descricao"]["situacao"],
+            "descricao_compativel_com_servico_saude",
+        )
+        self.assertEqual(result["campos_invalidos"], [])
+
+    def test_non_health_description_is_flagged_invalid(self):
+        with patch(
+            "health_refund_assistant.conversation.assistant.validar_descricao_servico_ia",
+            return_value={
+                "descricao_e_servico_saude": False,
+                "categoria": "nao_e_servico_saude",
+                "justificativa": "Texto não descreve serviço de saúde.",
+            },
+        ):
+            result = assistant.aplicar_validacao_descricao(
+                self.assessment, {**self.fields, "descricao_servico": "Venda de peças"}
+            )
+        self.assertEqual(
+            result["validacao_descricao"]["situacao"],
+            "descricao_nao_e_servico_saude",
+        )
+        self.assertEqual(
+            result["campos_invalidos"][0]["campo"], "descricao_servico"
+        )
+
+    def test_skips_ai_when_description_already_rejected(self):
+        assessment = {
+            "campos_invalidos": [
+                {"campo": "descricao_servico", "descricao_campo": "descrição do serviço",
+                 "valor": "TESTE", "motivo": "placeholder"}
+            ]
+        }
+        with patch(
+            "health_refund_assistant.conversation.assistant.validar_descricao_servico_ia"
+        ) as ai_check:
+            result = assistant.aplicar_validacao_descricao(
+                assessment, {"descricao_servico": "TESTE"}
+            )
+        ai_check.assert_not_called()
+        self.assertEqual(result["validacao_descricao"]["situacao"], "nao_avaliada")
+
+    def test_ai_failure_is_reported_without_blocking(self):
+        with patch(
+            "health_refund_assistant.conversation.assistant.validar_descricao_servico_ia",
+            side_effect=ValueError("sem token"),
+        ):
+            result = assistant.aplicar_validacao_descricao(
+                self.assessment, self.fields
+            )
+        self.assertEqual(
+            result["validacao_descricao"]["situacao"], "falha_na_validacao"
+        )
+        self.assertEqual(result["campos_invalidos"], [])
+
+
 class AssistantTests(unittest.TestCase):
     def test_assistant_uses_prompt_and_structured_evidence(self):
         with patch(
