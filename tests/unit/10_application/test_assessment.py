@@ -144,6 +144,15 @@ class AssessmentTests(unittest.TestCase):
             ],
         )
 
+    def test_whitespace_only_fields_count_as_missing(self):
+        self.document["nome_profissional"] = "   "
+        self.document["descricao_servico"] = "	"
+        result = avaliar_documento(
+            self.document, [self.export], self.mapping, date(2026, 3, 20)
+        )
+        self.assertIn("nome do profissional de saúde", result["campos_incompletos"])
+        self.assertIn("descrição do serviço", result["campos_incompletos"])
+
     def test_invalid_field_content_is_reported(self):
         self.document["nome_profissional"] = "TESTE"
         self.document["registro_profissional"] = "TESTE"
