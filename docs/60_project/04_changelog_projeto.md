@@ -5,6 +5,15 @@ detalhes de cada commit.
 
 ## Não lançado
 
+### Treinamento visual v2
+
+- O fluxo de treino passa a coletar labels autenticadas por Playwright e
+  confrontar cada região com o modelo visual local. O relatório privado inclui
+  assinatura das anotações, tipo sugerido, conferência da transcrição e
+  confiança; divergências bloqueiam `dataset_v2`. O prompt
+  `treinamento_visual/extract_v2.txt` reforça a classificação semântica dos
+  campos.
+
 ### Versão declarada
 
 - **0.4.9**: validações adicionais do documento fiscal. A avaliação confere

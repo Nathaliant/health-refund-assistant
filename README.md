@@ -91,6 +91,7 @@ Antes de iniciar, `make run` busca `OPENAPI_TOKEN` ou `OPENAI_API_KEY` no ambien
 e no `.env`. Se nenhum estiver configurado, solicita o token sem exibi-lo no
 terminal e o repassa somente ao processo iniciado. Configure
 `OPENAPI_TOKEN` como segredo do Codespaces para evitar esse pedido interativo.
+O mesmo pré-check acontece antes de `make setup-codespace` e `make restart`.
 `OPENAI_BASE_URL` é opcional; o identificador
 padrão do modelo é `gpt-6-luna`, cuja disponibilidade e compatibilidade dependem
 do provedor configurado. O nome de um modelo usado no Copilot não garante acesso

@@ -1,18 +1,19 @@
-.PHONY: help setup setup-app setup-training setup-conversion setup-label setup-codespace download-vlm run restart test test-agent test-synthetic fixtures toolbox-help process-pdfs reconcile evaluate track ingest prepare-tasks prepare-pages verify-annotations mark-no-fields label-studio build-dataset check-dataset export-dataset train-mac train-ci evaluate-adapter approve-adapter start-vlm convert build-extension clean
+.PHONY: help setup setup-app setup-training setup-conversion setup-label setup-codespace download-vlm run restart test test-agent test-synthetic fixtures toolbox-help process-pdfs reconcile evaluate track ingest prepare-tasks prepare-pages verify-annotations mark-no-fields label-studio review-labels-v2 build-dataset-v2 check-dataset-v2 build-dataset check-dataset export-dataset train-mac train-ci evaluate-adapter approve-adapter start-vlm convert build-extension clean
 
 # Fluxo recomendado do projeto:
 #   1. make setup-codespace       prepara os ambientes e ferramentas
 #   2. make ingest                processa PDFs/imagens privadas
 #   3. make prepare-tasks         cria tarefas no Label Studio
 #   4. make label-studio          abre a interface de rotulagem
-#   5. make build-dataset         monta os JSONL após labels revisados
-#   6. make check-dataset         valida o dataset antes do treino
-#   7. make train-ci              inicia o treino Linux no GitHub/CI
-#   8. make evaluate-adapter      compara base e adaptador no teste reservado
-#   9. make approve-adapter       gera o gate de aprovação
-#  10. make convert              gera GGUF/mmproj para o runtime local
-#  11. make start-vlm             inicia o modelo visual aprovado
-#  12. make run                   inicia o assistente conversacional
+#   5. make review-labels-v2      revisa labels com Playwright e IA local
+#   6. make build-dataset-v2      monta o JSONL v2 após aprovação
+#   7. make check-dataset-v2      valida o dataset antes do treino
+#   8. make train-ci              inicia o treino Linux no GitHub/CI
+#   9. make evaluate-adapter      compara base e adaptador no teste reservado
+#  10. make approve-adapter       gera o gate de aprovação
+#  11. make convert              gera GGUF/mmproj para o runtime local
+#  12. make start-vlm             inicia o modelo visual aprovado
+#  13. make run                   inicia o assistente conversacional
 
 PYTHON_APP=.venv/bin/python
 PYTHON_TRAIN=.venv-treinamento/bin/python
@@ -46,8 +47,11 @@ help:
 	@printf "  make verify-annotations Verifica sidecars LabelMe\n"
 	@printf "  make mark-no-fields CAMINHO=... Marca página sem campos\n"
 	@printf "  make label-studio      Inicia o Label Studio local\n"
-	@printf "  make build-dataset     Converte anotações em JSONL privado\n"
-	@printf "  make check-dataset     Valida o dataset visual\n"
+	@printf "  make review-labels-v2  Revisa labels com Playwright e IA visual local\n"
+	@printf "  make build-dataset-v2  Monta o dataset visual v2 aprovado\n"
+	@printf "  make check-dataset-v2  Valida o dataset visual v2\n"
+	@printf "  make build-dataset     Converte anotações v1 em JSONL privado\n"
+	@printf "  make check-dataset     Valida o dataset visual v1\n"
 	@printf "  make export-dataset    Exporta um dataset aprovado para o Git\n"
 	@printf "  make train-mac         Executa LoRA curto no Mac com MLX\n"
 	@printf "  make train-ci          Valida o treino preparado para GitHub Actions\n"
@@ -69,6 +73,7 @@ setup-training:
 	$(PYTHON) -m venv .venv-treinamento
 	$(PYTHON_TRAIN) -m ensurepip --upgrade
 	$(PYTHON_TRAIN) -m pip install $(TRAINING_INSTALL)
+	$(PYTHON_TRAIN) -m playwright install chromium
 
 setup-conversion:
 	$(PYTHON) -m venv .venv-conversao
@@ -81,7 +86,8 @@ setup-label:
 	$(CURDIR)/.venv-label-studio/bin/python -m pip install -r requirements/label-studio.txt
 
 setup-codespace:
-	PYTHONPATH=src $(PYTHON) -m toolbox setup_codespace
+	PYTHONPATH=src $(PYTHON) -m toolbox run_with_token \
+		$(PYTHON) -m toolbox setup_codespace
 
 download-vlm:
 	.venv-conversao/bin/python -c "from huggingface_hub import snapshot_download; snapshot_download(repo_id='HuggingFaceTB/SmolVLM-256M-Instruct', local_dir='models/smolvlm-hf', local_dir_use_symlinks=False, allow_patterns=['*.json','*.txt','*.jinja','*.model','*.safetensors','*.index.json'])"
@@ -142,6 +148,18 @@ mark-no-fields:
 label-studio:
 	PYTHONPATH=src $(PYTHON_TRAIN) -m treinamento_visual.label.cli start --port 8080
 
+review-labels-v2:
+	PYTHONPATH=src $(PYTHON_TRAIN) -m treinamento_visual.train.review_labels_v2
+
+build-dataset-v2:
+	PYTHONPATH=src $(PYTHON_APP) -m treinamento_visual.train.build_dataset --v2
+
+check-dataset-v2:
+	PYTHONPATH=src $(PYTHON_TRAIN) -m treinamento_visual.train.check_dataset \
+		--dataset data/treinamento/dataset_v2 \
+		--prompt prompts/treinamento_visual/extract_v2.txt \
+		--modelo models/base-smol
+
 build-dataset:
 	PYTHONPATH=src $(PYTHON_APP) -m treinamento_visual.train.build_dataset
 
@@ -156,12 +174,12 @@ train-mac:
 	$(CURDIR)/.venv-treinamento/bin/mlx_vlm.train \
 		--task vlm --algorithm sft \
 		--model models/base-smol \
-		--data data/treinamento/dataset \
+		--data data/treinamento/dataset_v2 \
 		--train-split train --validation-split valid \
 		--train-type lora --lora-rank 8 --lora-alpha 16 \
-		--batch-size 1 --max-seq-length 2048 --iters 8 \
+		--batch-size 1 --max-seq-length 6144 --iters 8 \
 		--steps-per-report 1 --steps-per-eval 2 --steps-per-save 4 \
-		--output-path models/adapters/smolvlm-melhorado/adapters.safetensors \
+		--output-path models/adapters/smolvlm-visual-v2/adapters.safetensors \
 		--grad-checkpoint --no-compile --max-memory-gb 8 --max-minutes 10
 
 train-ci:

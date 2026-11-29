@@ -20,6 +20,7 @@ dependencies = [
 training = [
     "mlx-vlm[train]==0.8.1; sys_platform == 'darwin'",
     "PyMuPDF>=1.24,<2",
+    "playwright>=1.55,<2",
     "pytesseract==0.3.13",
     "pillow",
     "pandas",

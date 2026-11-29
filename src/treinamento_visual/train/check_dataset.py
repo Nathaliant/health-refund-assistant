@@ -178,14 +178,16 @@ def verificar(dataset: Path, paginas: Path, ocr: Path, prompt: str, modelo: Path
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--dataset", type=Path, default=DATASET)
+    parser.add_argument("--prompt", type=Path, default=PROMPT)
     parser.add_argument("--modelo", type=Path, default=MODELO, help="Diretório local do modelo e processador.")
     args = parser.parse_args()
     try:
-        prompt = PROMPT.read_text(encoding="utf-8")
+        prompt = args.prompt.read_text(encoding="utf-8")
     except OSError as erro:
         print(f"Não foi possível ler o prompt ({type(erro).__name__}).", file=sys.stderr)
         return 1
-    return verificar(DATASET, config.PAGINAS, config.OCR, prompt, args.modelo)
+    return verificar(args.dataset, config.PAGINAS, config.OCR, prompt, args.modelo)
 
 
 if __name__ == "__main__":

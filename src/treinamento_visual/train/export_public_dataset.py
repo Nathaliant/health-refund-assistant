@@ -16,7 +16,7 @@ from treinamento_visual.ingest import config
 
 
 ROOT = Path(__file__).resolve().parents[3]
-PRIVATE_DATASET = ROOT / "data" / "treinamento" / "dataset"
+PRIVATE_DATASET = ROOT / "data" / "treinamento" / "dataset_v2"
 PUBLIC_ROOT = ROOT / "json" / "training" / "visual"
 PUBLIC_DATASET = PUBLIC_ROOT / "dataset"
 PUBLIC_IMAGES = PUBLIC_ROOT / "images"
@@ -38,7 +38,7 @@ def export_public(private: Path = PRIVATE_DATASET, public: Path = PUBLIC_ROOT) -
         print("Exportação bloqueada: consentimento não aprovado ou anonimização não marcada.", file=sys.stderr)
         return 1
     if not private.is_dir():
-        print("Dataset privado ausente. Execute build_dataset primeiro.", file=sys.stderr)
+        print("Dataset privado v2 ausente. Execute build-dataset-v2 primeiro.", file=sys.stderr)
         return 1
     if (public / "dataset").exists():
         print("Dataset público já existe; remova manualmente após revisão.", file=sys.stderr)
