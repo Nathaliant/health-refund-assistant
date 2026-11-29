@@ -17,8 +17,9 @@ make setup-codespace
 make run
 ```
 
-Configure `OPENAPI_TOKEN` no ambiente ou como segredo do Codespaces. O `make run`
-também aceita `OPENAI_API_KEY` e, se nenhum token estiver definido no ambiente
+Configure `OPENAPI_TOKEN` no ambiente ou como segredo do Codespaces. Os comandos
+`make setup-codespace`, `make run` e `make restart`
+também aceitam `OPENAI_API_KEY` e, se nenhum token estiver definido no ambiente
 ou em `.env`, solicita a chave sem eco no terminal, sem
 compartilhar seu valor. A aplicação não lê o arquivo diretamente; o Make faz a
 validação antes de iniciá-la.

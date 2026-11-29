@@ -86,7 +86,8 @@ setup-label:
 	$(CURDIR)/.venv-label-studio/bin/python -m pip install -r requirements/label-studio.txt
 
 setup-codespace:
-	PYTHONPATH=src $(PYTHON) -m toolbox setup_codespace
+	PYTHONPATH=src $(PYTHON) -m toolbox run_with_token \
+		$(PYTHON) -m toolbox setup_codespace
 
 download-vlm:
 	.venv-conversao/bin/python -c "from huggingface_hub import snapshot_download; snapshot_download(repo_id='HuggingFaceTB/SmolVLM-256M-Instruct', local_dir='models/smolvlm-hf', local_dir_use_symlinks=False, allow_patterns=['*.json','*.txt','*.jinja','*.model','*.safetensors','*.index.json'])"
