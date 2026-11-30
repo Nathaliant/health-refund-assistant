@@ -25,6 +25,10 @@ class NomeProfissionalTests(unittest.TestCase):
         ):
             self.assertIsNone(validar_nome_profissional(nome), nome)
 
+    def test_termos_de_descricao_generica_nao_afetam_nomes_reais(self):
+        for nome in ("Dra. Ana Prestes", "João Outeiro", "Maria Diniz"):
+            self.assertIsNone(validar_nome_profissional(nome), nome)
+
     def test_rejeita_placeholder(self):
         self.assertIn("preenchimento", validar_nome_profissional("TESTE"))
         self.assertIn("preenchimento", validar_nome_profissional("Dr. Teste"))
@@ -78,6 +82,31 @@ class DescricaoServicoTests(unittest.TestCase):
         self.assertIn("preenchimento", validar_descricao_servico("teste teste"))
         self.assertIn("curta", validar_descricao_servico("ab1"))
         self.assertIn("legível", validar_descricao_servico("xkcd qwrtp"))
+
+    def test_rejeita_descricoes_genericas(self):
+        for descricao in (
+            "Serviços prestados",
+            "serviço prestado",
+            "Prestação de serviços",
+            "Diversos",
+            "Outros",
+            "Não informado",
+        ):
+            with self.subTest(descricao=descricao):
+                self.assertIn("preenchimento", validar_descricao_servico(descricao))
+
+    def test_rejeita_letra_repetida(self):
+        self.assertIn("única letra", validar_descricao_servico("aaaa"))
+        self.assertIn("única letra", validar_descricao_servico("AAAA AAA"))
+
+    def test_descricoes_especificas_com_termos_genericos_continuam_validas(self):
+        for descricao in (
+            "Serviços de fisioterapia",
+            "Outros exames laboratoriais",
+            "Hemograma completo",
+        ):
+            with self.subTest(descricao=descricao):
+                self.assertIsNone(validar_descricao_servico(descricao))
 
 
 class ValidarConteudoCamposTests(unittest.TestCase):

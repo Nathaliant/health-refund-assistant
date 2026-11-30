@@ -16,6 +16,14 @@ detalhes de cada commit.
 
 ### Versão declarada
 
+- **0.4.10**: a validação de descrição (`plan/field_validation.py`) passa a
+  reprovar descrições genéricas como "serviços prestados", "prestação de
+  serviços", "diversos", "outros" e "não informado", e textos que repetem uma
+  única letra; conectivos ("de", "e") não impedem a detecção. Campos preenchidos
+  só com espaços passam a contar como ausentes em `campos_incompletos`.
+  `__version__` alinhado com `pyproject.toml`. Proposta de ajustes nos testes
+  C01–C15 registrada em `docs/40_testing/06_melhorias_testes_c01_c15.md`.
+
 - **0.4.9**: validações adicionais do documento fiscal. A avaliação confere
   formato e dígitos verificadores do CNPJ/CPF do prestador (incluindo o CNPJ
   alfanumérico da Receita Federal) e expõe a evidência `identificacao_prestador`;
@@ -241,7 +249,7 @@ não há release ou tag de versão registrada neste changelog.
 ## Política de versões
 
 - A aplicação usa `MAJOR.MINOR.PATCH` (SemVer). A versão atualmente declarada é
-  `0.4.7` em `pyproject.toml` e `src/health_refund_assistant/__init__.py`.
+  `0.4.10` em `pyproject.toml` e `src/health_refund_assistant/__init__.py`.
 - Antes de `1.0.0`, `0.MINOR.0` pode incluir alterações incompatíveis ou novas
   funcionalidades; `0.MINOR.PATCH` registra correções compatíveis.
 - A partir de `1.0.0`, incremente `MAJOR` para quebra de compatibilidade, `MINOR`

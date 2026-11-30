@@ -147,7 +147,7 @@ def avaliar_documento(
     campos_ausentes = [
         descricao
         for campo, descricao in COMPLETENESS_FIELDS.items()
-        if documento.get(campo) is None or documento.get(campo) == ""
+        if documento.get(campo) is None or str(documento.get(campo)).strip() == ""
     ]
     campos_invalidos = validar_conteudo_campos(documento)
     identificacao_prestador = validar_identificacao_prestador(

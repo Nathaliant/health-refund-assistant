@@ -27,6 +27,9 @@ TERMOS_PLACEHOLDER = frozenset({
     "xxx", "xxxx", "lorem", "ipsum", "fulano", "sicrano", "beltrano",
     "nome", "sobrenome", "descricao", "servico", "texto", "null", "none",
     "nd", "n/a", "na", "aaa", "bbb",
+    # Descrições genéricas que não identificam o serviço prestado.
+    "servicos", "prestado", "prestados", "prestacao", "diversos", "outros",
+    "nao", "informado",
 })
 
 _CONECTIVOS_NOME = frozenset({"de", "da", "do", "das", "dos", "e"})
@@ -62,7 +65,9 @@ def _e_placeholder(texto: str) -> bool:
         return True
     if _normalizar(texto).strip(".,;:") in TERMOS_PLACEHOLDER:
         return True
-    return all(token in TERMOS_PLACEHOLDER for token in tokens)
+    return all(
+        token in TERMOS_PLACEHOLDER or token in _CONECTIVOS_NOME for token in tokens
+    )
 
 
 def validar_nome_profissional(valor: Any) -> Optional[str]:
@@ -128,6 +133,8 @@ def validar_descricao_servico(valor: Any) -> Optional[str]:
     letras = [caractere for caractere in texto if caractere.isalpha()]
     if len(letras) < 4:
         return "curta demais para descrever um serviço de saúde"
+    if len({letra.lower() for letra in letras}) == 1:
+        return "repete uma única letra e não descreve um serviço"
     if not re.search(r"[aeiou]", _normalizar(texto)):
         return "não parece um texto legível de descrição de serviço"
     return None
