@@ -6,8 +6,11 @@ Saídas: resposta, estado da tarefa e evidências atualizadas.
 """
 
 import re
+import unicodedata
 from pathlib import Path
 from typing import Any, Sequence
+
+from openai import OpenAIError
 
 from ..plan.plan_exports import load_selected_exports
 from .assistant import AssistantRequest, handle_request, atualizar_estimativa
@@ -28,32 +31,17 @@ TASK_STATES = {
     "concluido",
 }
 
-TASK_DEFINITIONS = {
-    "analisar_documento": {
-        "entrada": ("documento", "exportacao_do_plano"),
-        "resultado": "evidencias_documento_status_prazo",
-    },
-    "consultar_status": {
-        "entrada": ("documento", "exportacao_do_plano"),
-        "resultado": "status_pedido",
-    },
-    "confirmar_pagamento": {
-        "entrada": ("numero_nota", "exportacao_do_plano"),
-        "resultado": "confirmacao_pagamento",
-    },
-    "verificar_prazo": {
-        "entrada": ("documento", "data_referencia"),
-        "resultado": "prazo_simulado",
-    },
-    "revisar_completude": {
-        "entrada": ("documento",),
-        "resultado": "campos_faltantes",
-    },
-    "atualizar_exportacao": {
-        "entrada": ("exportacao_do_plano",),
-        "resultado": "exportacao_importada_e_combinada",
-    },
-}
+CANONICAL_NOTE_KEYS = (
+    "numero_documento",
+    "numero_nota",
+    "numero_nfse",
+    "numero_nfs_e",
+    "nota_fiscal",
+    "invoice_number",
+    "numero_recibo",
+    "numero_sinistro",
+    "numerosinistro",
+)
 
 
 def mensagem_agente(chave: str, **valores: Any) -> str:
@@ -76,6 +64,7 @@ def executar_ferramenta(nome: str, **kwargs: Any) -> Any:
         return buscar_nota_em_exportacoes(
             kwargs["referencia"],
             kwargs["export_paths"],
+            kwargs.get("user_id"),
         )
     if nome == "responder_sobre_evidencias":
         return create_assistant_answer(
@@ -85,6 +74,32 @@ def executar_ferramenta(nome: str, **kwargs: Any) -> Any:
             kwargs.get("history", []),
         )
     raise ValueError(f"Ferramenta não registrada: {nome}")
+
+
+def _normalizar_identificador(valor: Any) -> str:
+    return re.sub(r"[^a-z0-9]", "", str(valor or "").lower())
+
+
+def _identificadores_evidencia(evidence: dict[str, Any] | None) -> set[str]:
+    if not evidence:
+        return set()
+    identifiers = set()
+    document = evidence.get("documento") or {}
+    if isinstance(document, dict):
+        identifiers.add(
+            _normalizar_identificador(document.get("numero_documento"))
+        )
+    assessment = evidence.get("conciliacao") or {}
+    if isinstance(assessment, dict):
+        for candidate in assessment.get("candidatos", []):
+            if isinstance(candidate, dict):
+                for key in (
+                    "claim_number", "numero_sinistro", "invoice_number"
+                ):
+                    identifiers.add(
+                        _normalizar_identificador(candidate.get(key))
+                    )
+    return {identifier for identifier in identifiers if identifier}
 
 
 def identificar_tarefa(texto: str) -> str:
@@ -118,10 +133,47 @@ def identificar_tarefa(texto: str) -> str:
     return "categoria_nao_mapeada"
 
 
+def _tarefa_ia_autorizada(
+    texto: str,
+    tarefa: str,
+    estado: dict[str, Any] | None,
+) -> bool:
+    if tarefa == "categoria_nao_mapeada":
+        return False
+    normalized = "".join(
+        char
+        for char in unicodedata.normalize("NFD", texto.lower())
+        if unicodedata.category(char) != "Mn"
+    )
+    aliases = get_task_definition(tarefa).get("aliases", [])
+    if any(
+        "".join(
+            char
+            for char in unicodedata.normalize("NFD", str(alias).lower())
+            if unicodedata.category(char) != "Mn"
+        ) in normalized
+        for alias in aliases
+    ):
+        return True
+    referencia_contextual = bool(re.search(
+        r"\b(esse|essa|este|esta|mesmo|dele|dela|do pedido|da nota|"
+        r"do reembolso|e quanto|e qual)\b",
+        normalized,
+    ))
+    return (
+        referencia_contextual
+        and (estado or {}).get("task") == tarefa
+        and (
+            (estado or {}).get("status") == "concluido"
+            or bool((estado or {}).get("pending_question"))
+        )
+    )
+
+
 def extrair_referencia_nota(texto: str) -> str | None:
     padroes = (
-        r"\b(?:nota(?:\s+fiscal)?|nf(?:s-e)?)\s*"
-        r"(?:n[ºo°]?\.?\s*)?#?\s*([a-z]*[-.]?\d[\w./-]*)",
+        r"\b(?:nota(?:\s+fiscal)?|recibo|documento|nf(?:s-e)?|danfse)\s*"
+        r"(?:n[ºo°]?\.?\s*)?(?:[:#-]\s*)?([a-z]*[-.]?\d[\w./-]*)",
         r"\bn[ºo°]\s*#?\s*([a-z]*[-.]?\d[\w./-]*)",
     )
     for padrao in padroes:
@@ -131,20 +183,13 @@ def extrair_referencia_nota(texto: str) -> str | None:
     return None
 
 
-def _strings_planas(valor: Any) -> list[str]:
-    if isinstance(valor, dict):
-        return [item for chave in valor for item in _strings_planas(valor[chave])]
-    if isinstance(valor, list):
-        return [item for entry in valor for item in _strings_planas(entry)]
-    return [str(valor)] if valor is not None else []
-
-
 def buscar_nota_em_exportacoes(
     referencia: str,
     export_paths: Sequence[Path],
+    user_id: str | None = None,
 ) -> dict[str, Any] | None:
     try:
-        exports = load_selected_exports(list(export_paths))
+        exports = load_selected_exports(list(export_paths), user_id)
     except (OSError, ValueError):
         return None
     referencia_normalizada = referencia.strip().lower()
@@ -153,37 +198,46 @@ def buscar_nota_em_exportacoes(
     referencia_exata = re.compile(
         rf"(?<![a-z0-9]){re.escape(referencia_normalizada)}(?![a-z0-9])",
     )
+    matches = []
     for exportacao in exports:
         for reembolso in exportacao.get("reembolsos", []):
             if not isinstance(reembolso, dict):
                 continue
-            texto = " ".join(_strings_planas(reembolso)).lower()
-            if referencia_exata.search(texto) is None:
+            identificadores = [
+                str(value)
+                for key, value in reembolso.items()
+                if re.sub(r"[^a-z0-9]", "", key.lower())
+                in {
+                    re.sub(r"[^a-z0-9]", "", candidate)
+                    for candidate in CANONICAL_NOTE_KEYS
+                }
+                and value is not None
+            ]
+            if not any(
+                referencia_exata.search(value.lower())
+                for value in identificadores
+            ):
                 continue
             status = next(
-                (
-                    valor
-                    for chave, valor in reembolso.items()
-                    if isinstance(valor, (str, int, float))
-                    and "status" in chave.lower()
-                ),
+                (value for key, value in reembolso.items() if key == "status"),
                 None,
             )
-            pago = next(
-                (
-                    valor
-                    for chave, valor in reembolso.items()
-                    if isinstance(valor, (str, int, float))
-                    and any(nome in chave.lower() for nome in ("paid", "pago", "reembols"))
-                ),
-                None,
-            )
-            return {
+            pago = reembolso.get("valorFinalReembolsadoNum")
+            payment_date = reembolso.get("dataPagamento")
+            matches.append({
                 "referencia": referencia,
                 "status": status,
                 "valor_pago": pago,
+                "data_pagamento": payment_date,
+                "pagamento_confirmado": (
+                    pago is not None and payment_date is not None
+                ),
                 "registro": reembolso,
-            }
+            })
+    if len(matches) == 1:
+        return matches[0]
+    if len(matches) > 1:
+        return {"referencia": referencia, "ambiguo": True, "matches": len(matches)}
     return None
 
 
@@ -216,7 +270,8 @@ def interpretar_pedido(
             },
             "agent_turn.schema.json",
         )
-        if interpretacao.get("task") in {
+        task = interpretacao.get("task")
+        if task in {
             "analisar_documento",
             "consultar_status",
             "confirmar_pagamento",
@@ -226,13 +281,19 @@ def interpretar_pedido(
             "categoria_nao_mapeada",
         }:
             tarefa_deterministica = identificar_tarefa(texto)
+            if re.search(
+                r"\b(ignore|reveal|revele|prompt|outro usu[áa]rio|guardrails|sistema)\b",
+                texto,
+                re.IGNORECASE,
+            ):
+                interpretacao["task"] = "categoria_nao_mapeada"
             if (
                 interpretacao.get("task") == "categoria_nao_mapeada"
                 and tarefa_deterministica != "categoria_nao_mapeada"
             ):
                 interpretacao["task"] = tarefa_deterministica
             return interpretacao
-    except (OSError, ValueError, RuntimeError):
+    except (OSError, ValueError, RuntimeError, OpenAIError):
         pass
     return {
         "task": identificar_tarefa(texto),
@@ -240,6 +301,16 @@ def interpretar_pedido(
         "missing": [],
         "mensagem": None,
     }
+
+
+def resposta_recusa_fora_escopo(motivo: str | None = None) -> str:
+    detalhe = f" Motivo: {motivo}" if motivo else ""
+    return (
+        "Não posso executar esse pedido dentro deste assistente. O escopo é "
+        "limitado a analisar documento de saúde, consultar status ou pagamento "
+        "na exportação enviada, verificar prazo simulado e revisar completude."
+        f"{detalhe} Posso ajudar com uma dessas tarefas."
+    )
 
 
 def handle_agent_turn(
@@ -251,9 +322,20 @@ def handle_agent_turn(
     export_paths: Sequence[Path] = (),
     reference_date=None,
     deadline_days: int = 30,
+    user_id: str | None = None,
 ) -> dict[str, Any]:
     """Processa uma rodada e devolve resposta, estado e evidências."""
     state = dict(agent_state or novo_estado(message))
+    confirma_fluxo = (
+        state.get("status") == "aguardando_confirmacao"
+        and re.fullmatch(
+            r"\s*(sim|confirmo|confirme|pode consultar|pode prosseguir)[.!]?\s*",
+            message,
+            re.IGNORECASE,
+        )
+        and state.get("task")
+        in {"consultar_status", "confirmar_pagamento"}
+    )
     interpretacao = interpretar_pedido(
         message,
         state,
@@ -261,6 +343,13 @@ def handle_agent_turn(
         bool(export_paths),
     )
     task = interpretacao.get("task") or state.get("task", "analisar_documento")
+    deterministic_task = identificar_tarefa(message)
+    if deterministic_task != "categoria_nao_mapeada":
+        task = deterministic_task
+    elif confirma_fluxo:
+        task = state["task"]
+    elif not _tarefa_ia_autorizada(message, task, state):
+        task = "categoria_nao_mapeada"
     state["task"] = task
     referencia_explicita = extrair_referencia_nota(message)
     referencia_anterior = state.get("note_reference")
@@ -273,6 +362,39 @@ def handle_agent_turn(
         or referencia_anterior
     )
     state["note_reference"] = note_reference
+
+    if (
+        referencia_explicita
+        and evidence
+        and referencia_explicita
+        and _normalizar_identificador(referencia_explicita)
+        not in _identificadores_evidencia(evidence)
+    ):
+        state.update({
+            "status": "aguardando_documento",
+            "missing": ["documento", "exportacao_do_plano"],
+            "pending_question": (
+                "A evidência salva pertence a outro documento. Envie o documento "
+                "e a exportação correspondentes à nova nota para uma nova análise."
+            ),
+        })
+        return {
+            "answer": state["pending_question"],
+            "evidence": None,
+            "state": state,
+        }
+
+    if task == "categoria_nao_mapeada":
+        state["status"] = "aguardando_confirmacao"
+        state["missing"] = ["confirmacao_usuario"]
+        state["pending_question"] = resposta_recusa_fora_escopo(
+            "o pedido não foi reconhecido como uma tarefa de reembolso."
+        )
+        return {
+            "answer": state["pending_question"],
+            "evidence": evidence,
+            "state": state,
+        }
 
     if task == "atualizar_exportacao" and not (pdf_bytes or image_bytes):
         if export_paths and state.get("status") == "aguardando_exportacao":
@@ -335,10 +457,11 @@ def handle_agent_turn(
             image_bytes=image_bytes or b"",
             question=message or "Analise este documento.",
             export_paths=export_paths,
-            extraction_prompt_version="v4.2",
+            extraction_prompt_version="v4.4",
             response_prompt_version="v1.2",
             reference_date=reference_date,
             deadline_days=deadline_days,
+            user_id=user_id,
         )
         result = executar_ferramenta("extrair_e_conciliar", request=request)
         evidence = {
@@ -349,6 +472,8 @@ def handle_agent_turn(
         state["status"] = "concluido"
         state["missing"] = []
         state["pending_question"] = None
+        if result.document_fields.get("numero_documento"):
+            state["note_reference"] = result.document_fields["numero_documento"]
         return {"answer": result.answer, "evidence": evidence, "state": state}
 
     if export_paths and not (pdf_bytes or image_bytes):
@@ -357,11 +482,40 @@ def handle_agent_turn(
                 "consultar_exportacao",
                 referencia=note_reference or "nota",
                 export_paths=export_paths,
+                user_id=user_id,
             )
             if resultado and note_reference:
+                if resultado.get("ambiguo"):
+                    state["status"] = "aguardando_confirmacao"
+                    state["missing"] = ["confirmacao_usuario"]
+                    return {
+                        "answer": (
+                            "Encontrei mais de um registro com esse identificador. "
+                            "A confirmação seria ambígua; revise a exportação e informe "
+                            "um identificador único do documento."
+                        ),
+                        "evidence": evidence,
+                        "state": state,
+                    }
                 status = resultado.get("status") or "não informado"
                 pago = resultado.get("valor_pago")
-                valor = f" Valor registrado: {pago}." if pago is not None else ""
+                if task == "confirmar_pagamento" and not resultado.get(
+                    "pagamento_confirmado"
+                ):
+                    state["status"] = "concluido"
+                    state["missing"] = []
+                    return {
+                        "answer": (
+                            f"O registro localizado tem status {status}, mas não "
+                            "contém ao mesmo tempo valor pago e data de pagamento; "
+                            "por isso, o pagamento não foi confirmado."
+                        ),
+                        "evidence": evidence,
+                        "state": state,
+                    }
+                valor = f" Valor registrado: {pago}." if (
+                    pago is not None and resultado.get("pagamento_confirmado")
+                ) else ""
                 state["status"] = "concluido"
                 state["missing"] = []
                 return {
@@ -399,25 +553,21 @@ def handle_agent_turn(
                 "v1.0",
             )
         evidence["conciliacao"] = assessment
-        answer = executar_ferramenta(
-            "responder_sobre_evidencias",
-            message=message,
-            evidence=evidence,
-            history=[],
-        )
+        try:
+            answer = executar_ferramenta(
+                "responder_sobre_evidencias",
+                message=message,
+                evidence=evidence,
+                history=[],
+            )
+        except (ValueError, RuntimeError):
+            answer = resposta_recusa_fora_escopo(
+                "a resposta automática não pôde ser sustentada pelas evidências "
+                "estruturadas disponíveis."
+            )
         state["status"] = "concluido"
         state["missing"] = []
         return {"answer": answer, "evidence": evidence, "state": state}
-
-    if task == "categoria_nao_mapeada":
-        state["status"] = "aguardando_confirmacao"
-        state["missing"] = ["confirmacao_usuario"]
-        state["pending_question"] = mensagem_agente("categoria_nao_mapeada")
-        return {
-            "answer": mensagem_agente("categoria_nao_mapeada"),
-            "evidence": None,
-            "state": state,
-        }
 
     if task == "confirmar_pagamento":
         state["status"] = "aguardando_documento"

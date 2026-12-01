@@ -21,6 +21,18 @@ from health_refund_assistant.core.trace import append_trace_event, load_trace_ev
 
 
 class LocalAuthTraceTests(unittest.TestCase):
+    def test_usuario_existente_nao_pode_ser_sobrescrito(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "usuarios.json"
+            add_local_user("fernando", "1234", path)
+            with self.assertRaisesRegex(ValueError, "já existe"):
+                add_local_user("fernando", "9999", path)
+            self.assertEqual(
+                validate_local_user("fernando", "1234", path),
+                "fernando",
+            )
+            self.assertIsNone(validate_local_user("fernando", "9999", path))
+
     def test_default_test_user_is_created_in_file(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "usuarios.json"

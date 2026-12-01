@@ -5,6 +5,44 @@ detalhes de cada commit.
 
 ## Não lançado
 
+### Testes ponta a ponta
+
+- A suíte passa a exercer a jornada completa do usuário, incluindo conversação,
+  upload e recuperação de erro com storage temporário. Novo `make test-e2e`
+  abre Chromium via Playwright para validar login, anexo, resposta e logout; a
+  tela também corrige os nomes invertidos das abas de autenticação. Anexos
+  vazios, acima de 25 MB, corrompidos ou com conteúdo disfarçado são rejeitados
+  antes de alterar o estado da conversa ou chamar o agente. Cenários de bypass
+  verificam PIN incorreto, conta existente, instrução maliciosa, acesso ao chat
+  sem login, troca de usuário após upload pendente e isolamento de exportações.
+
+### Segurança e extração v4.4
+
+- Contas existentes não podem ser recriadas para trocar o PIN, credenciais padrão
+  e cadastro público exigem flags explícitas e o logout descarta anexos
+  pendentes. Importações do plano ficam segregadas por usuário autenticado.
+- O prompt `vlm_extractor/v4.4` distingue CNPJ/CPF de CRM/CRP e data de
+  pagamento/emissão de data da sessão. Em 20 recibos públicos sintéticos,
+  processados pela interface real e pelo VLM local, houve 163 acertos de 180
+  campos (90,6%); valor, profissional, serviço, registro e data da sessão foram
+  consistentes, e CNPJ de documento profissional permaneceu o principal ponto
+  de revisão. Um lote posterior baseado nos layouts oficiais brasileiros — 10
+  DANFSe v2.0 e 10 Recibos Eletrônicos Receita Saúde — atingiu 180/180 campos
+  após correção OCR condicionada para número da NFS-e e CPF do profissional.
+
+### Maestro conversacional
+
+- O controlador passa a decidir o fluxo antes da IA: regras determinísticas
+  escolhem a tarefa, a IA apenas auxilia mensagens ambíguas permitidas pelo
+  catálogo e o resultado passa por validação de estado, anexos e evidência.
+- Pedidos fora do escopo recebem recusa explicativa fixa. Evidências de outra
+  nota/recibo são descartadas, status e pagamento usam somente campos
+  canônicos, correspondências múltiplas são ambíguas e respostas com números,
+  status, pagamento, aprovação ou previsão não sustentados são recusadas.
+- Os casos C01–C15 foram preservados para os mesmos cenários de borda, mas os
+  PDFs antigos genéricos foram regenerados como DANFSe v2.0 ou Receita Saúde
+  sintéticos, mais próximos dos documentos oficiais usados pelo usuário.
+
 ### Treinamento visual v2
 
 - O fluxo de treino passa a coletar labels autenticadas por Playwright e

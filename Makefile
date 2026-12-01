@@ -1,4 +1,4 @@
-.PHONY: help setup setup-app setup-training setup-conversion setup-label setup-codespace download-vlm run restart test test-agent test-synthetic fixtures toolbox-help process-pdfs reconcile evaluate track ingest prepare-tasks prepare-pages verify-annotations mark-no-fields label-studio review-labels-v2 build-dataset-v2 check-dataset-v2 build-dataset check-dataset export-dataset train-mac train-ci evaluate-adapter approve-adapter start-vlm convert build-extension clean
+.PHONY: help setup setup-app setup-training setup-conversion setup-label setup-codespace download-vlm run restart test test-e2e test-agent test-synthetic fixtures toolbox-help process-pdfs reconcile evaluate track ingest prepare-tasks prepare-pages verify-annotations mark-no-fields label-studio review-labels-v2 build-dataset-v2 check-dataset-v2 build-dataset check-dataset export-dataset train-mac train-ci evaluate-adapter approve-adapter start-vlm convert build-extension clean
 
 # Fluxo recomendado do projeto:
 #   1. make setup-codespace       prepara os ambientes e ferramentas
@@ -34,6 +34,7 @@ help:
 	@printf "  make download-vlm      Baixa o modelo SmolVLM 256M Hugging Face\n"
 	@printf "  make run               Inicia o assistente Streamlit na porta 8501\n"
 	@printf "  make test              Executa toda a bateria unittest\n"
+	@printf "  make test-e2e          Testa o usuário no Chromium com Playwright\n"
 	@printf "  make test-agent        Executa testes do agente conversacional\n"
 	@printf "  make test-synthetic    Executa os cenários sintéticos\n"
 	@printf "  make fixtures          Gera PDFs sintéticos e gabaritos\n"
@@ -103,6 +104,10 @@ restart:
 
 test:
 	PYTHONPATH=src $(PYTHON_APP) -m unittest discover -s tests -v
+
+test-e2e:
+	RUN_BROWSER_E2E=1 PYTHONPATH=src $(PYTHON_TRAIN) -m unittest \
+		discover -s tests/e2e -v
 
 test-agent:
 	PYTHONPATH=src $(PYTHON_APP) -m unittest tests.unit.10_application.test_agent -v

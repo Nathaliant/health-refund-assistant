@@ -31,6 +31,11 @@ def request_structured_json(
         base_url=os.getenv(OPENAI_BASE_URL_ENV) or DEFAULT_OPENAI_BASE_URL,
         timeout=120.0,
     )
+    user_content = (
+        content
+        if isinstance(content, str) or isinstance(content, list)
+        else json.dumps(content, ensure_ascii=False)
+    )
     response = client.chat.completions.create(
         model=DEFAULT_MODEL,
         messages=[
@@ -38,7 +43,7 @@ def request_structured_json(
                 "role": "system",
                 "content": f"{prompt.rstrip()}\n\n{contexto_schema_para_prompt(schema_name)}",
             },
-            {"role": "user", "content": content},
+            {"role": "user", "content": user_content},
         ],
         response_format={
             "type": "json_schema",

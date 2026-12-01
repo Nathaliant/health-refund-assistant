@@ -1,9 +1,8 @@
 # AI Agent Architecture - Health Refund Assistant
 
-> **Proposta histórica:** descrições de autenticação, isolamento e ferramentas
-> futuras não são funcionalidades implementadas. A aplicação possui memória
-> local para um usuário, sem autenticação ou isolamento. Veja o
-> [README atual](../../README.md).
+> **Proposta histórica:** este documento contém propostas antigas e superfícies
+> já implementadas. Para o comportamento vigente, priorize a seção de
+> orquestração e limites deste arquivo e o [README atual](../../README.md).
 
 > **Status**: Proposta de Alinhamento com Conceitos de Foundry/AI Agents  
 > **Data**: 25 de novembro de 2026
@@ -468,3 +467,22 @@ json/memory/                 # 🆕 Memória por usuário
 - Foundry Concepts: Knowledge, Memory, Tools
 - LGPD Compliance: Data isolation, Audit trails
 - AI Agent Standards: Prompt versioning, Tool registry
+## Orquestração e limites do chatbot
+
+O controlador conversacional é o maestro autoritativo. A IA não escolhe ações
+sozinha:
+
+1. regras determinísticas tentam reconhecer a tarefa;
+2. a IA pode interpretar apenas mensagens ambíguas, e sua tarefa deve corresponder
+   a um alias registrado ou ao estado atual da conversa;
+3. o maestro valida tarefa, estado, anexos e exportações antes de chamar
+   qualquer ferramenta;
+4. pedido fora do catálogo recebe recusa fixa, com explicação do escopo e a
+   próxima tarefa permitida;
+5. a IA redige respostas consultivas somente sobre evidências estruturadas;
+6. números, garantias e ações inventadas são rejeitados; a aplicação devolve
+   uma resposta segura em caso de inconsistência.
+
+Consultas de pagamento usam somente campos canônicos de identificador de nota;
+correspondências múltiplas são tratadas como ambíguas. Evidências antigas não
+podem ser reutilizadas quando a nova intenção estiver fora do escopo.

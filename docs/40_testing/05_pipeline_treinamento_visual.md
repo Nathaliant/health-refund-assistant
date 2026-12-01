@@ -168,6 +168,19 @@ Quando quiser melhorar o modelo:
 13. Execute `make convert`.
 14. Reinicie o Codespace. O assistente ativa o GGUF aprovado automaticamente.
 
+## Teste completo como usuário
+
+Execute a bateria padrão e, em seguida, a jornada real no Chromium:
+
+```bash
+make test
+make test-e2e
+```
+
+A jornada E2E usa storage privado temporário, cria/login de usuário sintético,
+envia um documento fictício, conversa, confirma a resposta e executa logout. Não
+chama provedores externos nem acessa os dados privados do projeto.
+
 ### Aprovar o adaptador
 
 Edite `json/training/visual/modelo_aprovado.json` somente depois de revisar o

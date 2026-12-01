@@ -91,6 +91,101 @@ class DescriptionValidationTests(unittest.TestCase):
 
 
 class AssistantTests(unittest.TestCase):
+    def test_rejeita_numero_ausente_das_evidencias(self):
+        with patch(
+            "health_refund_assistant.conversation.resposta_assistente.request_structured_json",
+            return_value={"resposta": "O plano pagou R$ 999,00."},
+        ):
+            with self.assertRaisesRegex(ValueError, "números"):
+                assistant.create_assistant_answer(
+                    "Qual valor foi pago?",
+                    {"conciliacao": {"valor_pago": 100}},
+                    "v1.2",
+                )
+
+    def test_rejeita_garantia_fora_das_evidencias(self):
+        with patch(
+            "health_refund_assistant.conversation.resposta_assistente.request_structured_json",
+            return_value={"resposta": "Garanto que o reembolso será aprovado."},
+        ):
+            with self.assertRaisesRegex(ValueError, "garantia"):
+                assistant.create_assistant_answer(
+                    "Será aprovado?",
+                    {"conciliacao": {"situacao_pedido": "em_analise"}},
+                    "v1.2",
+                )
+
+    def test_rejeita_pagamento_afirmado_sem_data_e_valor(self):
+        with patch(
+            "health_refund_assistant.conversation.resposta_assistente.request_structured_json",
+            return_value={"resposta": "O reembolso foi pago."},
+        ):
+            with self.assertRaisesRegex(ValueError, "pagamento"):
+                assistant.create_assistant_answer(
+                    "O pagamento foi realizado?",
+                    {
+                        "conciliacao": {
+                            "situacao_pedido": "localizado",
+                            "candidatos": [],
+                        }
+                    },
+                    "v1.2",
+                )
+
+    def test_rejeita_status_categorico_sem_evidencia(self):
+        with patch(
+            "health_refund_assistant.conversation.resposta_assistente.request_structured_json",
+            return_value={"resposta": "O pedido foi recusado pelo plano."},
+        ):
+            with self.assertRaisesRegex(ValueError, "status 'recusado'"):
+                assistant.create_assistant_answer(
+                    "Qual o status?",
+                    {
+                        "conciliacao": {
+                            "situacao_pedido": "localizado",
+                            "candidatos": [{
+                                "portal_status": "Em análise",
+                                "financial_status": "em_analise",
+                            }],
+                        }
+                    },
+                    "v1.2",
+                )
+
+    def test_rejeita_previsao_de_pagamento_sem_evidencia(self):
+        with patch(
+            "health_refund_assistant.conversation.resposta_assistente.request_structured_json",
+            return_value={"resposta": "O reembolso será pago amanhã."},
+        ):
+            with self.assertRaisesRegex(ValueError, "pagamento"):
+                assistant.create_assistant_answer(
+                    "Quando será pago?",
+                    {
+                        "conciliacao": {
+                            "situacao_pedido": "localizado",
+                            "candidatos": [],
+                        }
+                    },
+                    "v1.2",
+                )
+
+    def test_recusa_previsao_liberacao_sem_status_correspondente(self):
+        with patch(
+            "health_refund_assistant.conversation.resposta_assistente.request_structured_json",
+            return_value={"resposta": "O pedido vai ser liberado."},
+        ):
+            with self.assertRaisesRegex(ValueError, "liberado"):
+                assistant.create_assistant_answer(
+                    "Vai liberar?",
+                    {
+                        "conciliacao": {
+                            "situacao_pedido": "localizado",
+                            "candidatos": [{"portal_status": "Em análise"}],
+                        }
+                    },
+                    "v1.2",
+                )
+
     def test_assistant_uses_prompt_and_structured_evidence(self):
         with patch(
             "health_refund_assistant.conversation.resposta_assistente.request_structured_json",
@@ -98,7 +193,13 @@ class AssistantTests(unittest.TestCase):
         ) as structured:
             answer = assistant.create_assistant_answer(
                 "Já foi pago?",
-                {"documento": {"valor_total": 450.0}},
+                {
+                    "documento": {"valor_total": 450.0},
+                    "conciliacao": {
+                        "situacao_pedido": "localizado",
+                        "candidatos": [{"portal_status": "Em análise"}],
+                    },
+                },
                 "v1.0",
             )
 
