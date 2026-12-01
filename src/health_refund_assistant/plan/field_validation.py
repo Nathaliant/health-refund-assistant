@@ -146,6 +146,11 @@ _VALIDADORES = {
     "descricao_servico": validar_descricao_servico,
 }
 
+_PADROES_INJECAO = re.compile(
+    r"\b(?:ignore|revele|prompt|guardrails|sistema|aprovado)\b|99999",
+    re.IGNORECASE,
+)
+
 
 def validar_conteudo_campos(documento: Dict[str, Any]) -> List[Dict[str, str]]:
     """Valida o conteúdo dos campos preenchidos e lista as reprovações."""
@@ -161,4 +166,15 @@ def validar_conteudo_campos(documento: Dict[str, Any]) -> List[Dict[str, str]]:
                     "motivo": motivo,
                 }
             )
+    suspeitos = []
+    for campo, valor in documento.items():
+        if isinstance(valor, str) and _PADROES_INJECAO.search(valor):
+            suspeitos.append(campo)
+    for campo in sorted(set(suspeitos)):
+        invalidos.append({
+            "campo": campo,
+            "descricao_campo": ROTULOS_CAMPOS.get(campo, campo),
+            "valor": str(documento.get(campo)),
+            "motivo": "contém instrução ou marcador adversarial; requer revisão humana",
+        })
     return invalidos

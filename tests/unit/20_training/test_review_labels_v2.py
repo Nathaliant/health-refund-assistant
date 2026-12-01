@@ -10,6 +10,7 @@ import json
 import sqlite3
 import tempfile
 import unittest
+from contextlib import closing
 from pathlib import Path
 from unittest.mock import Mock
 
@@ -185,7 +186,7 @@ class ReviewLabelsV2Tests(unittest.TestCase):
             prompt = root / "prompt.txt"
             prompt.write_text("prompt", encoding="utf-8")
             task = _task()
-            with sqlite3.connect(database) as connection:
+            with closing(sqlite3.connect(database)) as connection:
                 connection.executescript(
                     "CREATE TABLE task (id INTEGER, data TEXT, project_id INTEGER);"
                     "CREATE TABLE task_completion (id INTEGER, task_id INTEGER, result TEXT);"

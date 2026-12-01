@@ -11,7 +11,8 @@ detalhes de cada commit.
   4 páginas, com resultados por caso (C01–C05), exemplo real de falha da v1,
   benchmark ampliado, tabela de riscos e mitigações e próximos passos. A seção
   de análise da evidência passa a registrar que v1 e v2 foram medidas sobre
-  bases diferentes (35 e 45 campos) e que a comparação do prestador é tolerante.
+  bases diferentes (35 e 45 campos) e que a comparação do prestador é tolerante, que a comparação do prestador é tolerante e
+  incorpora a referência ao apêndice C01–C15 com as correções de `b4d94a1`.
 
 ### Testes ponta a ponta
 

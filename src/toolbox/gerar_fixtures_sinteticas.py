@@ -67,6 +67,42 @@ CLAIM_CASES = {
 }
 
 
+def _cpf_sintetico(numero: int) -> str:
+    base = [int(char) for char in f"{100000000 + numero:09d}"]
+
+    def digit(values: list[int], weights: list[int]) -> int:
+        remainder = sum(a * b for a, b in zip(values, weights)) % 11
+        return 0 if remainder < 2 else 11 - remainder
+
+    first = digit(base, list(range(10, 1, -1)))
+    second = digit(base + [first], list(range(11, 1, -1)))
+    raw = "".join(map(str, base + [first, second]))
+    return f"{raw[:3]}.{raw[3:6]}.{raw[6:9]}-{raw[9:]}"
+
+
+def _cnpj_sintetico(numero: int) -> str:
+    base = [int(char) for char in f"{100000000000 + numero:012d}"]
+
+    def digit(values: list[int], weights: list[int]) -> int:
+        remainder = sum(a * b for a, b in zip(values, weights)) % 11
+        return 0 if remainder < 2 else 11 - remainder
+
+    first = digit(base, [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2])
+    second = digit(
+        base + [first],
+        [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2],
+    )
+    raw = "".join(map(str, base + [first, second]))
+    return f"{raw[:2]}.{raw[2:5]}.{raw[5:8]}/{raw[8:12]}-{raw[12:]}"
+
+
+def _identificador_sintetico(caso_id: str, atual: str) -> str:
+    numero = int(caso_id.removeprefix("C"))
+    if "/" in atual:
+        return _cnpj_sintetico(numero)
+    return _cpf_sintetico(numero)
+
+
 def _carregar_json(caminho: Path) -> Dict[str, Any]:
     with caminho.open("r", encoding="utf-8") as arquivo:
         dados = json.load(arquivo)
@@ -246,7 +282,12 @@ def gerar_fixtures() -> List[Path]:
     gabarito = _carregar_json(GOLD_TEMPLATE)
     casos_por_id = {caso["id"]: caso for caso in casos["casos"]}
     campos_por_id = {
-        caso_id: entrada["campos"]
+        caso_id: {
+            **entrada["campos"],
+            "cnpj_cpf_prestador": _identificador_sintetico(
+                caso_id, entrada["campos"].get("cnpj_cpf_prestador") or ""
+            ),
+        }
         for caso_id, entrada in gabarito["casos"].items()
     }
     if set(casos_por_id) != set(campos_por_id):
@@ -261,6 +302,9 @@ def gerar_fixtures() -> List[Path]:
     arquivos = []
     for caso_id, caso in casos_por_id.items():
         destino = DOCUMENTS_DIR / caso["arquivo"]
+        gabarito["casos"][caso_id]["campos"]["cnpj_cpf_prestador"] = (
+            campos_por_id[caso_id]["cnpj_cpf_prestador"]
+        )
         _criar_pdf(caso, campos_por_id[caso_id], destino)
         arquivos.append(destino)
 
