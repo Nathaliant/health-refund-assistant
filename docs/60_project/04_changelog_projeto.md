@@ -5,6 +5,14 @@ detalhes de cada commit.
 
 ## Não lançado
 
+### Entrega
+
+- `entrega/01_caderno_projeto.pdf` foi substituído por uma versão diagramada em
+  4 páginas, com resultados por caso (C01–C05), exemplo real de falha da v1,
+  benchmark ampliado, tabela de riscos e mitigações e próximos passos. A seção
+  de análise da evidência passa a registrar que v1 e v2 foram medidas sobre
+  bases diferentes (35 e 45 campos) e que a comparação do prestador é tolerante.
+
 ### Testes ponta a ponta
 
 - A suíte passa a exercer a jornada completa do usuário, incluindo conversação,
