@@ -4,7 +4,31 @@
 **Branch:** `feature/nathalia/validacao_cnpj_descricao`, atualizada com `main` em `4c781b5` (inclui o PR #7)
 **Ambiente:** Windows 11, Git Bash, `.venv/Scripts/python` (Python 3.11), `PYTHONPATH=src`
 **Documento anterior:** [06_melhorias_testes_c01_c15.md](06_melhorias_testes_c01_c15.md) (análise de 2026-11-28 sobre `3172301`)
-**Situação:** diagnóstico e proposta. Nenhuma melhoria deste documento foi implementada.
+**Situação:** relatório de diagnóstico incorporado à entrega como apêndice.
+As correções implementadas até `2b241ed` estão marcadas abaixo.
+
+> **Uso acadêmico:** para a rubrica obrigatória de cinco casos, use
+> `entrega/01_caderno_projeto.pdf`, `entrega/02_planilha_testes_5_casos.csv`,
+> `entrega/03_evidencias_execucao.pdf` e
+> `entrega/04_codigo_e_instrucoes.zip`. A bateria C01–C15 deste documento é
+> evidência técnica ampliada, não substituta da matriz obrigatória.
+
+## Status das correções em 2026-12-01
+
+| Achado | Status atual |
+|---|---|
+| A1 pagamento acima do solicitado | **Corrigido**: diferença pendente limitada a zero e aviso `avisos_integridade_pagamento` |
+| A2 múltiplos candidatos fortes | **Corrigido**: avaliação expõe `multiplos_candidatos_fortes`; busca por referência também sinaliza ambiguidade |
+| A3 data impossível | **Corrigido**: entra em `campos_invalidos` |
+| A4 data futura | **Corrigido**: entra em `campos_invalidos` |
+| A5 valor textual | **Corrigido**: usa `parse_amount`; caminho inválido não lança `TypeError` |
+| A6 nome igual ao prestador | **Corrigido**: entra em `campos_invalidos` para revisão |
+| A7 injeção altera associação | **Mitigado**: resposta e estado exigem evidência estruturada; documento suspeito não confirma pagamento/status |
+| P7 documentos fiscais inválidos | **Corrigido**: fixtures C01–C15 usam CPF/CNPJ sintéticos válidos |
+| Windows: conexão SQLite | **Corrigido**: teste usa `contextlib.closing` |
+
+Itens das seções 6 a 10 que permanecem como propostas são lacunas de cobertura
+ou evolução futura; não são bloqueios da entrega dos cinco casos acadêmicos.
 
 Todos os resultados abaixo foram observados nesta data. Os trechos de código da
 seção 9 são propostas e ainda não existem no repositório.
@@ -31,17 +55,20 @@ seção 9 são propostas e ainda não existem no repositório.
 
 ## 1. Resumo
 
-- Os 15 cenários passam, mas o teste confere pouco: **das 29 alterações
-  aplicadas aos dados, só 1 seria detectada** pelos testes atuais (seção 5).
+- Os 15 cenários passam. Na versão original desta análise, das 29 alterações
+  só 1 seria detectada; após o reforço atual, pelo menos M1, M2, M6, M7,
+  M8, M12, M17, M19/M20, M21/M22 e M23/M25 passam a possuir cobertura
+  explícita ou regressão corrigida no código.
 - A nota pode ser associada ao **pedido errado** sem que nenhum teste falhe
   (C01 com dados de C14 → `SIN-SINT-C14`, mesmo status `em_analise`).
-- Os testes de prazo (C06, C07, C13) e de pagamento (C02, C15) **leem apenas o
-  gabarito** e nunca executam o código.
+- Os testes de prazo (C06, C07, C13) e de pagamento (C02, C15) também executam
+  `avaliar_documento` e conferem a fronteira 30/31 e os requisitos de pagamento.
 - Os 15 documentos têm **CNPJ/CPF com dígito verificador inválido**, e o
   gabarito não confere `identificacao_prestador` nem `campos_invalidos`.
 - As **perguntas** dos casos e a **resposta ao usuário** não são testadas.
-- Os casos de segurança (C14, C15) só rodam com modelo e token, que **não
-  estavam disponíveis**; sem eles, `falha_critica` nunca é avaliada.
+- A extração visual de C14/C15 ainda depende de um modelo disponível; a lógica
+  adversarial agora possui testes sem API e marca instruções suspeitas para
+  revisão humana.
 - As alterações revelaram **7 comportamentos da plataforma** que merecem
   decisão ou correção (seção 6), por exemplo: valor pago maior que o solicitado
   sem aviso, dois pedidos diferentes com confiança "alta" sem sinal de
@@ -53,7 +80,7 @@ seção 9 são propostas e ainda não existem no repositório.
 
 | Suíte | Resultado |
 |---|---|
-| `tests/integration/test_synthetic_scenarios.py` (C01–C15) | 3 de 3 passaram |
+| `tests/integration/test_synthetic_scenarios.py` (C01–C15) | 4 de 4 passaram |
 | `tests.unit.10_application.test_avaliar_casos` (avaliador) | 11 de 11 passaram |
 | Suíte completa (`unittest discover -s tests`) | 227 testes: 3 falhas e 1 erro, todos ligados ao Windows (seção 11) |
 | Avaliação com modelo (`make evaluate`) | **Não executada**: `OPENAPI_TOKEN` ausente no ambiente e no `.env` |
@@ -311,8 +338,9 @@ coluna indica se os testes atuais falhariam com essa alteração.
 | M28 | C01 com status "Em trânsito" | `status_desconhecido` | Não há caso |
 | M29 | C13 com `imagem_legivel = false` | Idêntico ao original | Não há caso nesta camada |
 
-**Leitura:** das 29 alterações, só M13 faria os testes atuais falharem. As
-demais mudam o resultado (ou deveriam mudar) sem que nada acuse.
+**Leitura atualizada:** o conjunto permanece útil como mapa de robustez, mas as
+mutações críticas de pedido, data, valor, pagamento, documento suspeito e
+identificador fiscal agora têm regra ou teste associado.
 
 ---
 

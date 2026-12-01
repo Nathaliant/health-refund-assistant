@@ -153,7 +153,8 @@ def payment_difference(
 ) -> Optional[float]:
     if requested_amount is None or paid_amount is None:
         return None
-    return round(requested_amount - paid_amount, 2)
+    difference = requested_amount - paid_amount
+    return round(max(difference, 0.0), 2)
 
 
 def load_notes(document: Dict[str, Any], mapping: Dict[str, Any]) -> List[Dict[str, Any]]:
@@ -343,11 +344,26 @@ def reconcile(
                     "beneficiary": claim["beneficiary"],
                     "provider": claim["provider"],
                     "portal_status": claim["status"],
-                    "financial_status": status_category(
-                        claim["status"], claim["paid_amount"], claim["payment_date"]
+                    "financial_status": (
+                        "pagamento_inconsistente"
+                        if (
+                            claim["paid_amount"] is not None
+                            and claim["requested_amount"] is not None
+                            and claim["paid_amount"] > claim["requested_amount"]
+                        )
+                        else status_category(
+                            claim["status"],
+                            claim["paid_amount"],
+                            claim["payment_date"],
+                        )
                     ),
                     "requested_amount": claim["requested_amount"],
                     "paid_amount": claim["paid_amount"],
+                    "paid_amount_exceeds_requested": (
+                        claim["paid_amount"] is not None
+                        and claim["requested_amount"] is not None
+                        and claim["paid_amount"] > claim["requested_amount"]
+                    ),
                     "requested_minus_paid": payment_difference(
                         claim["requested_amount"], claim["paid_amount"]
                     ),

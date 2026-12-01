@@ -46,6 +46,21 @@ class ToolboxTrackerTests(unittest.TestCase):
             self.assertIn("DANFSe v2.0", paths[0])
             self.assertIn("RECEITA SAÚDE", paths[1])
 
+    def test_identificadores_sinteticos_possuem_digitos_validos(self):
+        from toolbox.gerar_fixtures_sinteticas import (
+            _cnpj_sintetico,
+            _cpf_sintetico,
+        )
+        from health_refund_assistant.core.validacao_fiscal import (
+            validar_identificacao_prestador,
+        )
+
+        for value in (_cnpj_sintetico(7), _cpf_sintetico(7)):
+            self.assertEqual(
+                validar_identificacao_prestador(value)["situacao"],
+                "valido",
+            )
+
     def test_dependencias_mlx_sao_exclusivas_do_macos(self):
         pyproject = (Path(__file__).resolve().parents[3] / "pyproject.toml").read_text(
             encoding="utf-8"

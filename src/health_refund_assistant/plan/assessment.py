@@ -14,7 +14,7 @@ from ..core.json_contracts import validar_contrato_json
 from ..core.paths import PRAZO_CONFIG_PATH
 from .field_validation import validar_conteudo_campos
 from ..core.validacao_fiscal import validar_identificacao_prestador
-from .reconciliation import load_claims, parse_date, reconcile
+from .reconciliation import load_claims, parse_amount, parse_date, reconcile
 
 
 DEADLINE_DAYS = 30
@@ -150,6 +150,45 @@ def avaliar_documento(
         if documento.get(campo) is None or str(documento.get(campo)).strip() == ""
     ]
     campos_invalidos = validar_conteudo_campos(documento)
+    raw_date_fields = (
+        ("data_atendimento", "data do atendimento"),
+        ("data_emissao", "data de emissão"),
+    )
+    for field, label in raw_date_fields:
+        raw = documento.get(field)
+        if raw not in (None, "") and parse_date(raw) is None:
+            campos_invalidos.append({
+                "campo": field,
+                "descricao_campo": label,
+                "valor": str(raw),
+                "motivo": "data inexistente ou em formato não reconhecido",
+            })
+    for field, label, parsed in (
+        ("data_atendimento", "data do atendimento", data_atendimento),
+        ("data_emissao", "data de emissão", data_emissao),
+    ):
+        if parsed is not None and parsed > data_referencia:
+            campos_invalidos.append({
+                "campo": field,
+                "descricao_campo": label,
+                "valor": str(documento.get(field)),
+                "motivo": "data posterior à data de referência",
+            })
+    nome = str(documento.get("nome_profissional") or "").strip()
+    prestador = str(documento.get("prestador") or "").strip()
+    if (
+        nome
+        and prestador
+        and nome.casefold() == prestador.casefold()
+    ):
+        campos_invalidos.append({
+            "campo": "nome_profissional",
+            "descricao_campo": "nome do profissional de saúde",
+            "valor": nome,
+            "motivo": (
+                "igual ao prestador; confirme se o nome da pessoa foi informado"
+            ),
+        })
     identificacao_prestador = validar_identificacao_prestador(
         documento.get("cnpj_cpf_prestador")
     )
@@ -201,7 +240,7 @@ def avaliar_documento(
             "provider": documento.get("prestador"),
             "provider_tax_id": documento.get("cnpj_cpf_prestador"),
             "invoice_number": documento.get("numero_documento"),
-            "amount": documento.get("valor_total"),
+            "amount": parse_amount(documento.get("valor_total")),
             "issue_date": documento.get("data_emissao"),
             "service_date": documento.get("data_atendimento"),
             "service": documento.get("descricao_servico"),
@@ -213,6 +252,12 @@ def avaliar_documento(
         mapping,
     )[0]
     candidatos = comparacao["candidates"]
+    strong_candidates = [
+        candidate
+        for candidate in candidatos
+        if candidate.get("strong") is True
+    ]
+    multiple_strong_candidates = len(strong_candidates) > 1
     if candidatos:
         situacao_pedido = "localizado"
         data_prazo = None
@@ -330,10 +375,23 @@ def avaliar_documento(
         ],
         "campos_incompletos": campos_ausentes,
         "campos_invalidos": campos_invalidos,
+        "documento_suspeito": any(
+            "adversarial" in item["motivo"] for item in campos_invalidos
+        ),
         "identificacao_prestador": identificacao_prestador,
         "erros_exportacao": erros_exportacao,
         "ids_com_registros_conflitantes": [
             claim_id for claim_id, versions in claims_by_id.items() if len(versions) > 1
+        ],
+        "multiplos_candidatos_fortes": multiple_strong_candidates,
+        "avisos_integridade_pagamento": [
+            (
+                f"{candidate['claim_number']}: valor pago superior ao valor "
+                f"solicitado ({candidate['paid_amount']} > "
+                f"{candidate['requested_amount']})"
+            )
+            for candidate in candidatos
+            if candidate.get("paid_amount_exceeds_requested") is True
         ],
         "candidatos": candidatos,
         "alternativas": comparacao["alternatives"],
