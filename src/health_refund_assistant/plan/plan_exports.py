@@ -17,7 +17,21 @@ from .assessment import ExportPeriodError, validar_periodo_exportacao
 from ..core.paths import PLAN_EXPORTS_DIR
 
 
-def import_plan_export(name: str, content: bytes) -> Path:
+def _normalizar_usuario(user_id: str) -> str:
+    from ..auth.local_auth import _normalize_user_id
+
+    return _normalize_user_id(user_id)
+
+
+def _diretorio_usuario(user_id: str | None) -> Path:
+    if user_id is None:
+        return PLAN_EXPORTS_DIR
+    return PLAN_EXPORTS_DIR / _normalizar_usuario(user_id)
+
+
+def import_plan_export(
+    name: str, content: bytes, user_id: str | None = None
+) -> Path:
     safe_name = Path(name).name
     if not safe_name.lower().endswith(".json"):
         raise ValueError("A exportação do plano deve ser um arquivo JSON.")
@@ -29,14 +43,15 @@ def import_plan_export(name: str, content: bytes) -> Path:
         raise ExportPeriodError("A raiz da exportação deve ser um objeto JSON.")
     validar_periodo_exportacao(exportacao, safe_name)
 
-    PLAN_EXPORTS_DIR.mkdir(parents=True, exist_ok=True)
+    export_dir = _diretorio_usuario(user_id)
+    export_dir.mkdir(parents=True, exist_ok=True)
     identity = dict(exportacao)
     for field in ("importado_em", "_importado_em", "_nome_arquivo"):
         identity.pop(field, None)
     content_hash = hashlib.sha256(
         json.dumps(identity, ensure_ascii=False, sort_keys=True).encode("utf-8")
     ).hexdigest()
-    for existing in available_plan_exports():
+    for existing in available_plan_exports(user_id):
         try:
             existing_data = json.loads(existing.read_text(encoding="utf-8"))
         except (OSError, UnicodeDecodeError, json.JSONDecodeError):
@@ -61,7 +76,7 @@ def import_plan_export(name: str, content: bytes) -> Path:
     stored_content = (
         json.dumps(exportacao, ensure_ascii=False, indent=2).encode("utf-8")
     )
-    destination = PLAN_EXPORTS_DIR / f"{timestamp}_{safe_name}"
+    destination = export_dir / f"{timestamp}_{safe_name}"
     sequence = 1
     while destination.exists():
         destination = PLAN_EXPORTS_DIR / f"{timestamp}_{sequence}_{safe_name}"
@@ -72,9 +87,19 @@ def import_plan_export(name: str, content: bytes) -> Path:
     return destination
 
 
-def load_selected_exports(paths: List[Path]) -> List[Dict[str, Any]]:
+def load_selected_exports(
+    paths: List[Path], user_id: str | None = None
+) -> List[Dict[str, Any]]:
     exports = []
+    allowed_dir = (
+        _diretorio_usuario(user_id).resolve() if user_id is not None else None
+    )
     for path in paths:
+        resolved = path.resolve()
+        if allowed_dir is not None and resolved.parent != allowed_dir:
+            raise ValueError(
+                f"{path.name}: exportação não pertence ao usuário autenticado."
+            )
         try:
             data = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, UnicodeDecodeError, json.JSONDecodeError) as error:
@@ -94,14 +119,17 @@ def load_selected_exports(paths: List[Path]) -> List[Dict[str, Any]]:
     return exports
 
 
-def available_plan_exports() -> List[Path]:
-    PLAN_EXPORTS_DIR.mkdir(parents=True, exist_ok=True)
-    return sorted(PLAN_EXPORTS_DIR.glob("*.json"), reverse=True)
+def available_plan_exports(user_id: str | None = None) -> List[Path]:
+    export_dir = _diretorio_usuario(user_id)
+    export_dir.mkdir(parents=True, exist_ok=True)
+    return sorted(export_dir.glob("*.json"), reverse=True)
 
 
-def latest_export_status(reference_date: datetime) -> dict[str, Any]:
+def latest_export_status(
+    reference_date: datetime, user_id: str | None = None
+) -> dict[str, Any]:
     """Verifica presença e atualização de exportações locais sem selecionar dados."""
-    paths = available_plan_exports()
+    paths = available_plan_exports(user_id)
     if not paths:
         return {
             "disponivel": False,

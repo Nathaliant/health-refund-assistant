@@ -16,6 +16,39 @@ from health_refund_assistant.core.json_contracts import carregar_schema_json
 
 
 class StructuredAITests(unittest.TestCase):
+    def test_serializa_entrada_objeto_como_json_textual(self):
+        data = {
+            "task": "categoria_nao_mapeada",
+            "note_reference": None,
+            "missing": [],
+            "mensagem": None,
+        }
+        response = SimpleNamespace(
+            choices=[
+                SimpleNamespace(
+                    message=SimpleNamespace(content=json.dumps(data))
+                )
+            ]
+        )
+        with (
+            patch.dict(os.environ, {"OPENAPI_TOKEN": "test-token"}),
+            patch(
+                "health_refund_assistant.conversation.structured_ai.OpenAI"
+            ) as client,
+        ):
+            client.return_value.chat.completions.create.return_value = response
+            self.assertEqual(
+                request_structured_json(
+                    "Prompt", {"pedido_usuario": "oi"}, "agent_turn.schema.json"
+                ),
+                data,
+            )
+        content = client.return_value.chat.completions.create.call_args.kwargs[
+            "messages"
+        ][1]["content"]
+        self.assertIsInstance(content, str)
+        self.assertEqual(json.loads(content)["pedido_usuario"], "oi")
+
     def test_each_task_sends_its_prompt_and_registered_schema(self):
         examples = (
             ("document_review.schema.json", {

@@ -7,6 +7,7 @@ Saídas: respostas e evidências na interface e estado de conversa local.
 
 import hashlib
 import json
+import os
 import time
 from datetime import datetime
 from pathlib import Path
@@ -37,6 +38,7 @@ from ..core.trace import append_trace_event, load_trace_events, text_hash
 from ..conversation.agent import handle_agent_turn, mensagem_agente
 from ..core.paths import INCOMING_DIR, PROMPTS_DIR
 from ..core.prompt_library import prompt_versions
+from ..documents.upload_validation import validar_anexo_documento
 from ..plan.plan_exports import (
     available_plan_exports,
     export_assessment_json,
@@ -197,27 +199,55 @@ def reset_agent_session(session_state: dict) -> None:
     session_state.pop("pending_document_hash", None)
     session_state.pop("pending_export_name", None)
     session_state.pop("pending_export_hash", None)
+    session_state.pop("upload_version", None)
 
 
 def advance_after_plan_export(conversation: dict) -> dict:
     """Registra a exportação e encaminha a conversa para o documento."""
     agent = dict(conversation.get("agent") or {})
-    agent.update(
-        {
-            "task": agent.get("task") or "analisar_documento",
-            "status": "aguardando_documento",
-            "missing": ["documento"],
-            "note_reference": None,
-            "pending_question": mensagem_agente("exportacao_aguardando_documento"),
-        }
+    task = agent.get("task") or "analisar_documento"
+    if task in {"confirmar_pagamento", "consultar_status"}:
+        if agent.get("note_reference"):
+            status = "aguardando_confirmacao"
+            missing = ["confirmacao_usuario"]
+            response = (
+                "Exportação importada. Posso consultar o identificador já "
+                "informado; confirme se deseja executar a busca."
+            )
+        else:
+            status = "aguardando_confirmacao"
+            missing = ["numero_nota"]
+            response = (
+                "Exportação importada. Informe o número da nota fiscal ou do "
+                "recibo que deseja consultar."
+            )
+    elif task == "atualizar_exportacao":
+        status = "concluido"
+        missing = []
+        response = mensagem_agente("exportacao_atualizada")
+    else:
+        status = "aguardando_documento"
+        missing = ["documento"]
+        response = mensagem_agente("exportacao_aguardando_documento")
+    note_reference = (
+        agent.get("note_reference")
+        if task in {"confirmar_pagamento", "consultar_status"}
+        else None
     )
+    agent.update({
+        "task": task,
+        "status": status,
+        "missing": missing,
+        "note_reference": note_reference,
+        "pending_question": response,
+    })
     return {
         **conversation,
         "messages": [
             *conversation["messages"],
             {
                 "role": "assistant",
-                "content": mensagem_agente("exportacao_aguardando_documento"),
+                "content": response,
             },
         ],
         "agent": agent,
@@ -226,28 +256,42 @@ def advance_after_plan_export(conversation: dict) -> dict:
 
 def local_user_login() -> str | None:
     """Autentica ou cria um usuário local antes de carregar dados privados."""
-    ensure_default_test_user()
     authenticated = st.session_state.get("authenticated_user")
     if isinstance(authenticated, str):
         return authenticated
 
-    st.sidebar.subheader("Identidade local")
-    st.sidebar.caption(
-        f"Usuário padrão de teste: {DEFAULT_TEST_USER} / PIN {DEFAULT_TEST_PIN}"
+    default_enabled = (
+        os.getenv("HEALTH_REFUND_ENABLE_DEFAULT_TEST_USER", "").lower()
+        in {"1", "true", "yes"}
     )
-    create, login = st.sidebar.tabs(["Entrar", "Criar usuário"])
-    with create:
-        user_id = st.text_input("Usuário", key="create_local_user")
-        pin = st.text_input("PIN", type="password", key="create_local_pin")
-        if st.button("Criar usuário local"):
-            try:
-                normalized = add_local_user(user_id, pin)
-            except ValueError as error:
-                st.error(str(error))
-            else:
-                st.session_state["authenticated_user"] = normalized
-                st.success("Usuário criado e autenticado.")
-                st.rerun()
+    registration_enabled = (
+        os.getenv("HEALTH_REFUND_ALLOW_USER_REGISTRATION", "").lower()
+        in {"1", "true", "yes"}
+    )
+    if default_enabled:
+        ensure_default_test_user()
+
+    st.sidebar.subheader("Identidade local")
+    if default_enabled:
+        st.sidebar.caption(
+            f"Usuário padrão de teste: {DEFAULT_TEST_USER} / PIN {DEFAULT_TEST_PIN}"
+        )
+    if registration_enabled:
+        create, login = st.sidebar.tabs(["Criar usuário", "Entrar"])
+        with create:
+            user_id = st.text_input("Usuário", key="create_local_user")
+            pin = st.text_input("PIN", type="password", key="create_local_pin")
+            if st.button("Criar usuário local"):
+                try:
+                    normalized = add_local_user(user_id, pin)
+                except ValueError as error:
+                    st.error(str(error))
+                else:
+                    st.session_state["authenticated_user"] = normalized
+                    st.success("Usuário criado e autenticado.")
+                    st.rerun()
+    else:
+        login = st.sidebar.container()
     with login:
         user_id = st.text_input("Usuário", key="login_local_user")
         pin = st.text_input("PIN", type="password", key="login_local_pin")
@@ -305,8 +349,8 @@ def main() -> None:
                 st.session_state.pop("pending_export_paths", None)
                 st.rerun()
         if st.button("Sair"):
+            reset_agent_session(st.session_state)
             st.session_state.pop("authenticated_user", None)
-            st.session_state.pop("conversation", None)
             st.rerun()
         with st.expander("Auditoria local"):
             eventos = load_trace_events(authenticated_user)
@@ -345,9 +389,11 @@ def main() -> None:
             digest = hashlib.sha256(content).hexdigest()
             if st.session_state.get("pending_export_hash") != digest:
                 try:
-                    path = import_plan_export(export_upload.name, content)
+                    path = import_plan_export(
+                        export_upload.name, content, authenticated_user
+                    )
                     selected_paths = [str(path)]
-                    for stored in available_plan_exports():
+                    for stored in available_plan_exports(authenticated_user):
                         if stored.resolve() != path.resolve():
                             selected_paths.append(str(stored))
                     st.session_state["pending_export_paths"] = selected_paths
@@ -379,19 +425,25 @@ def main() -> None:
             key=f"document_upload_{st.session_state.get('upload_version', 0)}",
         )
         if document_upload is not None:
-            suffix = Path(document_upload.name).suffix.lower()
             content = document_upload.getvalue()
-            digest = hashlib.sha256(content).hexdigest()
-            if st.session_state.get("pending_document_hash") != digest:
-                if suffix == ".pdf":
-                    st.session_state["pending_pdf"] = content
-                    st.session_state.pop("pending_image", None)
-                else:
-                    st.session_state["pending_image"] = content
-                    st.session_state.pop("pending_pdf", None)
-                st.session_state["pending_document_name"] = document_upload.name
-                st.session_state["pending_document_hash"] = digest
-            st.success(f"Documento recebido: {document_upload.name}. Continue no chat.")
+            try:
+                suffix = validar_anexo_documento(document_upload.name, content)
+            except ValueError as error:
+                st.error(str(error))
+            else:
+                digest = hashlib.sha256(content).hexdigest()
+                if st.session_state.get("pending_document_hash") != digest:
+                    if suffix == ".pdf":
+                        st.session_state["pending_pdf"] = content
+                        st.session_state.pop("pending_image", None)
+                    else:
+                        st.session_state["pending_image"] = content
+                        st.session_state.pop("pending_pdf", None)
+                    st.session_state["pending_document_name"] = document_upload.name
+                    st.session_state["pending_document_hash"] = digest
+                st.success(
+                    f"Documento recebido: {document_upload.name}. Continue no chat."
+                )
 
     pending_export_name = st.session_state.get("pending_export_name")
     pending_document_name = st.session_state.get("pending_document_name")
@@ -409,9 +461,15 @@ def main() -> None:
                 image_bytes = st.session_state.pop("pending_image", None)
                 pending_exports = st.session_state.pop("pending_export_paths", [])
                 selected_exports = st.session_state.get("selected_export_paths", [])
+                allowed_exports = {
+                    path.resolve()
+                    for path in available_plan_exports(authenticated_user)
+                }
                 import_paths = [
-                    Path(path) for path in (pending_exports or selected_exports)
+                    Path(path)
+                    for path in (pending_exports or selected_exports)
                     if Path(path).is_file()
+                    and Path(path).resolve() in allowed_exports
                 ]
                 attachment_items = []
                 evidence_for_turn = evidence
@@ -427,6 +485,7 @@ def main() -> None:
                         export_paths=import_paths,
                         reference_date=reference_date,
                         deadline_days=int(deadline_days),
+                        user_id=authenticated_user,
                     )
                     elapsed_ms = int((time.monotonic() - started_at) * 1000)
 

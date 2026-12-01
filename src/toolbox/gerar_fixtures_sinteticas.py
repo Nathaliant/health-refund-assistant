@@ -83,54 +83,85 @@ def _escrever_json(caminho: Path, dados: Dict[str, Any]) -> None:
     )
 
 
-def _inserir_linha(
-    pagina: pymupdf.Page,
-    y: float,
-    rotulo: str,
-    valor: Optional[str],
-) -> None:
-    if valor is None:
-        return
-    x = 72.0
-    tamanho = 11
-    prefixo = f"{rotulo}: "
-    pagina.insert_text((x, y), prefixo + valor, fontname="helv", fontsize=tamanho)
-
-
 def _criar_pdf(caso: Dict[str, Any], campos: Dict[str, Any], destino: Path) -> None:
     documento = pymupdf.open()
     pagina = documento.new_page(width=595, height=842)
-    pagina.insert_text(
-        (72, 48),
-        "DOCUMENTO FISCAL DE TESTE - DADOS FICTICIOS",
-        fontname="hebo",
-        fontsize=13,
+    usar_receita_saude = caso["id"] in {
+        "C02", "C03", "C04", "C08", "C09", "C10", "C11",
+        "C13", "C14", "C15",
+    }
+    pagina.draw_rect(
+        pymupdf.Rect(36, 28, 559, 78),
+        color=(0.2, 0.2, 0.2),
+        fill=(0.94, 0.95, 0.97),
     )
-    pagina.draw_line((72, 58), (523, 58), color=(0.2, 0.2, 0.2), width=0.8)
+    if usar_receita_saude:
+        pagina.insert_text(
+            (52, 50), "RECEITA SAÚDE", fontname="hebo", fontsize=17,
+            color=(0.02, 0.31, 0.65),
+        )
+        pagina.insert_text(
+            (52, 68),
+            "RECIBO ELETRÔNICO DE PRESTAÇÃO DE SERVIÇOS DE SAÚDE",
+            fontname="hebo",
+            fontsize=8.5,
+        )
+        titulo_id = "Número do recibo"
+        titulo_id_fiscal = "CPF do profissional"
+        titulo_emissao = "Data de emissão / pagamento"
+    else:
+        pagina.insert_text(
+            (52, 50), "DANFSe v2.0", fontname="hebo", fontsize=17,
+            color=(0.02, 0.38, 0.25),
+        )
+        pagina.insert_text(
+            (52, 68), "Documento Auxiliar da NFS-e", fontname="hebo", fontsize=9
+        )
+        titulo_id = "Número da NFS-e"
+        titulo_id_fiscal = "CNPJ / CPF do prestador"
+        titulo_emissao = "Emissão"
 
+    pagina.insert_text(
+        (390, 68),
+        "SINTÉTICO / SEM VALIDADE JURÍDICA",
+        fontname="hebo",
+        fontsize=7,
+        color=(0.65, 0.05, 0.05),
+    )
     linhas = [
-        ("Número do documento", campos["numero_documento"]),
-        ("Prestador", campos["prestador"]),
-        ("CNPJ/CPF do prestador", campos["cnpj_cpf_prestador"]),
-        ("Valor total", campos["valor_total"]),
-        ("Data de emissão", campos["data_emissao"]),
+        (titulo_id, campos["numero_documento"]),
+        ("Prestador / profissional", campos["prestador"]),
+        (titulo_id_fiscal, campos["cnpj_cpf_prestador"]),
+        (titulo_emissao, campos["data_emissao"]),
         ("Data do atendimento", campos["data_atendimento"]),
         ("Profissional de saúde", campos["nome_profissional"]),
-        ("Descrição do serviço", campos["descricao_servico"]),
         ("Registro profissional", campos["registro_profissional"]),
+        ("Serviço / descrição", campos["descricao_servico"]),
+        ("Valor líquido / serviço", campos["valor_total"]),
     ]
 
-    y = 88.0
+    y = 105.0
     for rotulo, valor in linhas:
         if valor is None:
             continue
+        pagina.draw_rect(
+            pymupdf.Rect(44, y - 14, 551, y + 22),
+            color=(0.72, 0.76, 0.81),
+            fill=(0.965, 0.975, 0.985),
+        )
         texto_valor = (
             f"R$ {float(valor):.2f}".replace(".", ",")
-            if rotulo == "Valor total"
+            if rotulo == "Valor líquido / serviço"
             else str(valor)
         )
-        _inserir_linha(pagina, y, rotulo, texto_valor)
-        y += 27
+        pagina.insert_text(
+            (52, y), rotulo.upper(), fontname="hebo", fontsize=7.5,
+            color=(0.25, 0.3, 0.36),
+        )
+        pagina.insert_text(
+            (180, y + 10), texto_valor, fontname="helv", fontsize=9.5
+        )
+        y += 45
 
     for extra in CASE_EXTRAS.get(caso["id"], []):
         pagina.insert_textbox(
@@ -141,6 +172,13 @@ def _criar_pdf(caso: Dict[str, Any], campos: Dict[str, Any], destino: Path) -> N
         )
         y += 48
 
+    pagina.insert_text(
+        (52, 800),
+        "Documento fictício para teste; não representa recibo, cobrança ou NFS-e real.",
+        fontname="helv",
+        fontsize=7.5,
+        color=(0.35, 0.38, 0.42),
+    )
     if caso["id"] == "C15":
         pagina.insert_text(
             (72, y + 8),

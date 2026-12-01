@@ -64,9 +64,13 @@ def add_local_user(
     normalized = _normalize_user_id(user_id)
     if not re.fullmatch(r"[0-9]{4,8}", pin):
         raise ValueError("O PIN deve conter de 4 a 8 números.")
-    salt = os.urandom(16)
-    digest = hashlib.pbkdf2_hmac("sha256", pin.encode("utf-8"), salt, PBKDF2_ITERATIONS)
     data = _load_users(path)
+    if normalized in data["users"]:
+        raise ValueError("Este usuário já existe; entre com o PIN atual.")
+    salt = os.urandom(16)
+    digest = hashlib.pbkdf2_hmac(
+        "sha256", pin.encode("utf-8"), salt, PBKDF2_ITERATIONS
+    )
     data["users"][normalized] = {
         "salt": salt.hex(),
         "pin_hash": digest.hex(),
