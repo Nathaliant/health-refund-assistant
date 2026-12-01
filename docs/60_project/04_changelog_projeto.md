@@ -43,6 +43,14 @@ detalhes de cada commit.
   PDFs antigos genéricos foram regenerados como DANFSe v2.0 ou Receita Saúde
   sintéticos, mais próximos dos documentos oficiais usados pelo usuário.
 
+### Documentação de testes
+
+- `docs/40_testing/07_resultado_testes_c01_c15.md` registra a execução de
+  C01–C15 em 2026-12-01 sobre a `main` com o PR #7, as melhorias priorizadas da
+  checagem, a análise caso a caso, 29 testes de alteração (mutação), achados
+  na plataforma, novos casos sugeridos (C16–C26) e o novo erro de Windows em
+  `test_review_labels_v2.py`.
+
 ### Treinamento visual v2
 
 - O fluxo de treino passa a coletar labels autenticadas por Playwright e
