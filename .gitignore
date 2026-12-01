@@ -42,6 +42,7 @@ data/sinteticos/resultados/**
 
 # Documents and model artifacts must not be added, even outside data/.
 *.[pP][dD][fF]
+!entrega/*.pdf
 *.gguf
 *.safetensors
 /models/
