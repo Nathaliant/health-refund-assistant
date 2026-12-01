@@ -48,6 +48,7 @@ class AssistantRequest:
     review_prompt_version: str = "v1.0"
     payment_prompt_version: str = "v1.0"
     image_bytes: bytes = b""
+    user_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -70,7 +71,7 @@ def handle_request(
             "Nenhuma exportação do plano selecionada; análise não executada."
         )
 
-    exports = load_selected_exports(list(request.export_paths))
+    exports = load_selected_exports(list(request.export_paths), request.user_id)
     mapping = load_mapping(DEFAULT_MAPPING)
     if request.image_bytes:
         import base64

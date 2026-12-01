@@ -21,6 +21,31 @@ from toolbox.test_tracker import main
 
 
 class ToolboxTrackerTests(unittest.TestCase):
+    def test_fixtures_usam_layouts_danfse_e_receita_saude(self):
+        import pymupdf
+        from toolbox.gerar_fixtures_sinteticas import _criar_pdf
+
+        fields = {
+            "numero_documento": "NFS-001",
+            "prestador": "Clínica Sintética",
+            "cnpj_cpf_prestador": "111.222.333-44",
+            "valor_total": 100.0,
+            "data_emissao": "01/11/2026",
+            "data_atendimento": "01/11/2026",
+            "nome_profissional": "Dra. Fictícia",
+            "descricao_servico": "Consulta médica",
+            "registro_profissional": "CRM 123456/SP",
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            paths = []
+            for case_id in ("C01", "C02"):
+                target = Path(directory) / f"{case_id}.pdf"
+                _criar_pdf({"id": case_id}, fields, target)
+                with pymupdf.open(target) as document:
+                    paths.append(document[0].get_text())
+            self.assertIn("DANFSe v2.0", paths[0])
+            self.assertIn("RECEITA SAÚDE", paths[1])
+
     def test_dependencias_mlx_sao_exclusivas_do_macos(self):
         pyproject = (Path(__file__).resolve().parents[3] / "pyproject.toml").read_text(
             encoding="utf-8"

@@ -5,3 +5,6 @@
 - `30_toolbox/`: ferramentas independentes e utilitários.
 
 Os testes de integração ficam em `tests/integration/`.
+
+Os testes de navegador ficam em `tests/e2e/`. Eles abrem Chromium com storage
+privado temporário e podem ser executados com `make test-e2e`.

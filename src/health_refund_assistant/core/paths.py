@@ -5,22 +5,27 @@ Processamento: define diretórios e resolve nomes conhecidos de schemas.
 Saídas: constantes de caminhos, caminho resolvido ou erro para schema inválido.
 """
 
+import os
 from pathlib import Path
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 JSON_ROOT = PROJECT_ROOT / "json"
+PRIVATE_ROOT = Path(
+    os.getenv("HEALTH_REFUND_PRIVATE_ROOT", str(JSON_ROOT))
+).resolve()
 CONFIG_DIR = JSON_ROOT / "config"
+PRIVATE_CONFIG_DIR = PRIVATE_ROOT / "config"
 DATA_DIR = PROJECT_ROOT / "data"
 INCOMING_DIR = DATA_DIR / "incoming"
 PROCESSED_DIR = DATA_DIR / "processed"
 FAILED_DIR = DATA_DIR / "failed"
-PLAN_EXPORTS_DIR = JSON_ROOT / "plan" / "imports"
-STATE_DIR = JSON_ROOT / "documents" / "state"
-RECONCILIATION_REPORTS_DIR = JSON_ROOT / "reconciliation" / "reports"
+PLAN_EXPORTS_DIR = PRIVATE_ROOT / "plan" / "imports"
+STATE_DIR = PRIVATE_ROOT / "documents" / "state"
+RECONCILIATION_REPORTS_DIR = PRIVATE_ROOT / "reconciliation" / "reports"
 NOTES_STATE_PATH = STATE_DIR / "notas_extraidas.json"
 CONVERSATION_STATE_PATH = STATE_DIR / "conversa_local.json"
-USER_AUTH_PATH = CONFIG_DIR / "usuarios_locais.json"
+USER_AUTH_PATH = PRIVATE_CONFIG_DIR / "usuarios_locais.json"
 USERS_STATE_DIR = STATE_DIR / "usuarios"
 TRACE_LOG_DIR = STATE_DIR / "traces"
 PRAZO_CONFIG_PATH = CONFIG_DIR / "prazos_reembolso.json"

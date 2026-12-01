@@ -15,6 +15,27 @@ from health_refund_assistant.plan import plan_exports
 
 
 class PlanExportsTests(unittest.TestCase):
+    def test_exportacoes_ficam_isoladas_por_usuario(self):
+        export = {
+            "periodo": {"de": "01/03/2026", "ate": "31/03/2026"},
+            "reembolsos": [],
+        }
+        content = json.dumps(export).encode("utf-8")
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            with patch.object(plan_exports, "PLAN_EXPORTS_DIR", root):
+                alice = plan_exports.import_plan_export(
+                    "alice.json", content, "alice"
+                )
+                bob = plan_exports.import_plan_export(
+                    "bob.json", b'{"periodo":{"de":"01/04/2026","ate":"30/04/2026"},"reembolsos":[]}',
+                    "bob",
+                )
+                self.assertEqual(plan_exports.available_plan_exports("alice"), [alice])
+                self.assertEqual(plan_exports.available_plan_exports("bob"), [bob])
+                with self.assertRaisesRegex(ValueError, "não pertence"):
+                    plan_exports.load_selected_exports([alice], "bob")
+
     def test_import_rejects_export_without_period_before_saving(self):
         with tempfile.TemporaryDirectory() as directory:
             target = Path(directory)
