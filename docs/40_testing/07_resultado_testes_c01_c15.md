@@ -1,7 +1,7 @@
 # Resultado dos testes C01–C15 e plano de melhorias
 
 **Data da execução:** 2026-12-01
-**Branch:** `feature/nathalia/validacao_cnpj_descricao`, atualizada com `main` em `8184d18`
+**Branch:** `feature/nathalia/validacao_cnpj_descricao`, atualizada com `main` em `4c781b5` (inclui o PR #7)
 **Ambiente:** Windows 11, Git Bash, `.venv/Scripts/python` (Python 3.11), `PYTHONPATH=src`
 **Documento anterior:** [06_melhorias_testes_c01_c15.md](06_melhorias_testes_c01_c15.md) (análise de 2026-11-28 sobre `3172301`)
 **Situação:** diagnóstico e proposta. Nenhuma melhoria deste documento foi implementada.
@@ -55,12 +55,22 @@ seção 9 são propostas e ainda não existem no repositório.
 |---|---|
 | `tests/integration/test_synthetic_scenarios.py` (C01–C15) | 3 de 3 passaram |
 | `tests.unit.10_application.test_avaliar_casos` (avaliador) | 11 de 11 passaram |
-| Suíte completa (`unittest discover -s tests`) | 195 testes: 3 falhas e 1 erro, todos ligados ao Windows (seção 11) |
+| Suíte completa (`unittest discover -s tests`) | 227 testes: 3 falhas e 1 erro, todos ligados ao Windows (seção 11) |
 | Avaliação com modelo (`make evaluate`) | **Não executada**: `OPENAPI_TOKEN` ausente no ambiente e no `.env` |
 
-Em relação a 2026-11-28, a suíte passou de 189 para 195 testes com o merge do
-PR #6 (treinamento visual v2) e ganhou um erro novo no Windows
-(`test_review_labels_v2.py`).
+Em relação a 2026-11-28, a suíte passou de 189 para 227 testes com os PRs #6
+(treinamento visual v2) e #7 (maestro conversacional e extração v4.4) e ganhou
+um erro novo no Windows (`test_review_labels_v2.py`, vindo do PR #6).
+
+**Efeito do PR #7 nesta análise:** o PR regenerou os PDFs de C01–C15 como
+DANFSe v2.0 e Receita Saúde sintéticos, mas **não alterou**
+`gabarito.json`, `exportacao_ficticia.json`, `plan/assessment.py` nem
+`test_synthetic_scenarios.py`. Como esses arquivos não mudaram, os resultados
+das alterações das seções 4 a 7 (executadas sobre `8184d18`) continuam
+aplicáveis; as suítes da tabela acima foram reexecutadas sobre `4c781b5`. A camada de conversa ganhou tratamento de
+ambiguidade na busca por referência da nota (`buscar_nota_em_exportacoes` em
+`conversation/agent.py`), o que é diferente dos candidatos da avaliação
+(achado A2).
 
 ---
 
@@ -314,7 +324,7 @@ correção no código. Cada um deveria virar um teste depois da decisão.
 | # | Achado | Evidência | Impacto | Sugestão |
 |---|---|---|---|---|
 | A1 | Valor pago maior que o solicitado continua "parcial", com diferença negativa | M8 | Resposta pode dizer "faltam R$ -320,00" | Novo status ou aviso `pagamento_maior_que_solicitado`; nunca exibir pendência negativa |
-| A2 | Dois pedidos distintos com confiança `alta` para a mesma nota, sem sinal de ambiguidade | M15 | Pode indicar pedido duplicado ou pagamento em dobro, e o usuário recebe um só status | Sinalizar `multiplos_candidatos_fortes` e não escolher um sozinho |
+| A2 | Dois pedidos distintos com confiança `alta` para a mesma nota, sem sinal de ambiguidade em `avaliar_documento` | M15 | Pode indicar pedido duplicado ou pagamento em dobro. O PR #7 trata ambiguidade só na busca por **referência** no agente (`ambiguo: True`), não na correspondência por prestador/valor/data | Sinalizar `multiplos_candidatos_fortes` também na avaliação e testar que o agente não escolhe um sozinho |
 | A3 | Data impossível (31/02) é descartada em silêncio | M22 | Erro de extração passa despercebido e muda a data base | Registrar em `campos_invalidos` com motivo "data inexistente" |
 | A4 | Data de atendimento futura é aceita | M21 | Documento suspeito sem aviso | `campos_invalidos`: "data posterior à data de referência" |
 | A5 | `valor_total` em texto causa `TypeError` | M17 | O schema de extração exige número, então o caminho VLM está protegido; o risco é para entradas de outras origens (formulário web, importação) | Converter com `parse_amount` ou rejeitar com mensagem clara, nunca exceção |
